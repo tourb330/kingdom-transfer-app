@@ -1,0 +1,8 @@
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+self.addEventListener('push', e => e.waitUntil(self.registration.showNotification('Kingdom Transfer', { body: 'Booking update. Tap to open. / 予約の更新 / 예약 변경', icon: '/icon-192.png', tag: 'kt', renotify: true })));
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const role = new URL(self.location.href).searchParams.get('role') === 'admin' ? '/admin' : '/driver';
+  e.waitUntil(self.clients.matchAll({ type: 'window' }).then(c => { const w = c.find(x => new URL(x.url).pathname === role); return w ? w.focus() : self.clients.openWindow(role); }));
+});

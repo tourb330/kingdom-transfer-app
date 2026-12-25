@@ -1,0 +1,362 @@
+[
+{
+"key": "airport",
+"en": "Airport",
+"ko": "공항",
+"ja": "空港",
+"es": "Aeropuerto",
+"zh": "机场"
+},
+{
+"key": "waikiki",
+"en": "Waikiki",
+"ko": "와이키키",
+"ja": "ワイキキ",
+"es": "Waikiki",
+"zh": "威基基"
+},
+{
+"key": "ala_moana",
+"en": "Ala Moana",
+"ko": "알라모아나",
+"ja": "アラモアナ",
+"es": "Ala Moana",
+"zh": "阿拉莫阿纳"
+},
+{
+"key": "kakaako",
+"en": "Kakaako",
+"ko": "카카아코",
+"ja": "カカアコ",
+"es": "Kakaako",
+"zh": "卡卡阿科"
+},
+{
+"key": "downtown",
+"en": "Downtown",
+"ko": "다운타운",
+"ja": "ダウンタウン",
+"es": "Centro",
+"zh": "市中心"
+},
+{
+"key": "pier_2",
+"en": "Pier 2",
+"ko": "2번 부두",
+"ja": "第2埠頭",
+"es": "Muelle 2",
+"zh": "2号码头"
+},
+{
+"key": "manoa",
+"en": "Manoa",
+"ko": "마노아",
+"ja": "マノア",
+"es": "Manoa",
+"zh": "马诺阿"
+},
+{
+"key": "kahala",
+"en": "Kahala",
+"ko": "카할라",
+"ja": "カハラ",
+"es": "Kahala",
+"zh": "卡哈拉"
+},
+{
+"key": "hawaii_kai",
+"en": "Hawaii Kai",
+"ko": "하와이 카이",
+"ja": "ハワイカイ",
+"es": "Hawaii Kai",
+"zh": "夏威夷凯"
+},
+{
+"key": "pearl_harbor",
+"en": "Pearl Harbor",
+"ko": "진주만",
+"ja": "パールハーバー",
+"es": "Pearl Harbor",
+"zh": "珍珠港"
+},
+{
+"key": "aiea",
+"en": "Aiea",
+"ko": "아이에아",
+"ja": "アイエア",
+"es": "Aiea",
+"zh": "艾亚"
+},
+{
+"key": "pearl_city",
+"en": "Pearl City",
+"ko": "펄 시티",
+"ja": "パールシティ",
+"es": "Pearl City",
+"zh": "珍珠城"
+},
+{
+"key": "waikele",
+"en": "Waikele Outlet",
+"ko": "와이켈레 아울렛",
+"ja": "ワイケレ・アウトレット",
+"es": "Waikele Outlet",
+"zh": "怀凯莱奥特莱斯"
+},
+{
+"key": "wahiawa",
+"en": "Wahiawa",
+"ko": "와히아와",
+"ja": "ワヒアワ",
+"es": "Wahiawa",
+"zh": "瓦希亚瓦"
+},
+{
+"key": "ko_olina",
+"en": "Ko Olina",
+"ko": "코올리나",
+"ja": "コオリナ",
+"es": "Ko Olina",
+"zh": "科奥利纳"
+},
+{
+"key": "kapolei",
+"en": "Kapolei",
+"ko": "카폴레이",
+"ja": "カポレイ",
+"es": "Kapolei",
+"zh": "卡波雷"
+},
+{
+"key": "ewa_beach",
+"en": "Ewa Beach",
+"ko": "에바 비치",
+"ja": "エワビーチ",
+"es": "Ewa Beach",
+"zh": "伊娃海滩"
+},
+{
+"key": "kualoa",
+"en": "Kualoa",
+"ko": "쿠알로아",
+"ja": "クアロア",
+"es": "Kualoa",
+"zh": "库阿洛亚"
+},
+{
+"key": "kailua",
+"en": "Kailua",
+"ko": "카일루아",
+"ja": "カイルア",
+"es": "Kailua",
+"zh": "凯鲁瓦"
+},
+{
+"key": "waimanalo",
+"en": "Waimanalo",
+"ko": "와이마날로",
+"ja": "ワイマナロ",
+"es": "Waimanalo",
+"zh": "怀马纳洛"
+},
+{
+"key": "north_shore",
+"en": "North Shore",
+"ko": "노스 쇼어",
+"ja": "ノースショア",
+"es": "Costa Norte",
+"zh": "北岸"
+},
+{
+"key": "sunset",
+"en": "Sunset Beach",
+"ko": "선셋 비치",
+"ja": "サンセットビーチ",
+"es": "Playa Sunset",
+"zh": "日落海滩"
+},
+{
+"key": "waipahu",
+"en": "Waipahu",
+"ko": "와이파후",
+"ja": "ワイパフ",
+"es": "Waipahu",
+"zh": "怀帕胡"
+},
+{
+"key": "kalihi",
+"en": "Kalihi",
+"ko": "칼리히",
+"ja": "カリヒ",
+"es": "Kalihi",
+"zh": "卡利希"
+},
+{
+"key": "pier_8",
+"en": "Pier 8",
+"ko": "8번 부두",
+"ja": "第8埠頭",
+"es": "Muelle 8",
+"zh": "8号码头"
+},
+{
+"key": "ewa_golf_360",
+"en": "360 Ewa Beach Golf",
+"ko": "360 에바 비치 골프",
+"ja": "360 エワビーチ・ゴルフ",
+"es": "360 Ewa Beach Golf",
+"zh": "360伊娃海滩高尔夫"
+},
+{
+"key": "aina_haina",
+"en": "Aina Haina",
+"ko": "아이나 하이나",
+"ja": "アイナハイナ",
+"es": "Aina Haina",
+"zh": "艾娜海娜"
+},
+{
+"key": "ala_wai_golf",
+"en": "Ala Wai Golf",
+"ko": "알라 와이 골프",
+"ja": "アラワイ・ゴルフ",
+"es": "Ala Wai Golf",
+"zh": "阿拉威高尔夫"
+},
+{
+"key": "aloha_stadium",
+"en": "Aloha Stadium",
+"ko": "알로하 스타디움",
+"ja": "アロハスタジアム",
+"es": "Aloha Stadium",
+"zh": "阿罗哈体育场"
+},
+{
+"key": "aloha_tower",
+"en": "Aloha Tower",
+"ko": "알로하 타워",
+"ja": "アロハタワー",
+"es": "Torre Aloha",
+"zh": "阿罗哈塔"
+},
+{
+"key": "bay_view_golf",
+"en": "Bay View Golf",
+"ko": "베이 뷰 골프",
+"ja": "ベイビュー・ゴルフ",
+"es": "Bay View Golf",
+"zh": "海湾景观高尔夫"
+},
+{
+"key": "bishop_museum",
+"en": "Bishop Museum",
+"ko": "비숍 박물관",
+"ja": "ビショップ博物館",
+"es": "Museo Bishop",
+"zh": "毕夏普博物馆"
+},
+{
+"key": "byodo_temple",
+"en": "Byodo Temple",
+"ko": "뵤도인 사원",
+"ja": "平等院テンプル",
+"es": "Templo Byodo-In",
+"zh": "平等院"
+},
+{
+"key": "coral_creek",
+"en": "Coral Creek",
+"ko": "코럴 크릭",
+"ja": "コーラルクリーク",
+"es": "Coral Creek",
+"zh": "珊瑚溪"
+},
+{
+"key": "dole_plantation",
+"en": "Dole Plantation",
+"ko": "돌 플랜테이션",
+"ja": "ドール・プランテーション",
+"es": "Plantación Dole",
+"zh": "都乐种植园"
+},
+{
+"key": "ewa_village_golf",
+"en": "Ewa Village Golf",
+"ko": "에바 빌리지 골프",
+"ja": "エワビレッジ・ゴルフ",
+"es": "Ewa Village Golf",
+"zh": "伊娃村高尔夫"
+},
+{
+"key": "haleiwa_town",
+"en": "Haleiwa Town",
+"ko": "할레이바 타운",
+"ja": "ハレイワタウン",
+"es": "Haleiwa",
+"zh": "哈雷瓦小镇"
+},
+{
+"key": "hawaii_kai_golf",
+"en": "Hawaii Kai Golf",
+"ko": "하와이 카이 골프",
+"ja": "ハワイカイ・ゴルフ",
+"es": "Hawaii Kai Golf",
+"zh": "夏威夷凯高尔夫"
+},
+{
+"key": "hawaii_plantation",
+"en": "Hawaii Plantation",
+"ko": "하와이 플랜테이션",
+"ja": "ハワイ・プランテーション",
+"es": "Hawaii Plantation",
+"zh": "夏威夷种植园"
+},
+{
+"key": "hawaii_prince_golf",
+"en": "Hawaii Prince Golf",
+"ko": "하와이 프린스 골프",
+"ja": "ハワイプリンス・ゴルフ",
+"es": "Hawaii Prince Golf",
+"zh": "夏威夷王子高尔夫"
+},
+{
+"key": "hawaii_railway",
+"en": "Hawaii Railway",
+"ko": "하와이 철도",
+"ja": "ハワイ鉄道",
+"es": "Hawaii Railway",
+"zh": "夏威夷铁路"
+},
+{
+"key": "kalihi_kai",
+"en": "Kalihi Kai",
+"ko": "칼리히 카이",
+"ja": "カリヒカイ",
+"es": "Kalihi Kai",
+"zh": "卡利希凯"
+},
+{
+"key": "kalihi_valley",
+"en": "Kalihi Valley",
+"ko": "칼리히 밸리",
+"ja": "カリヒバレー",
+"es": "Kalihi Valley",
+"zh": "卡利希谷"
+},
+{
+"key": "kaneohe",
+"en": "Kaneohe",
+"ko": "카네오헤",
+"ja": "カネオヘ",
+"es": "Kaneohe",
+"zh": "卡内奥赫"
+},
+{
+"key": "kapolei_golf",
+"en": "Kapolei Golf",
+"ko": "카폴레이 골프",
+"ja": "カポレイ・ゴルフ",
+"es": "Kapolei Golf",
+"zh": "卡波雷高尔夫"
+}
+]

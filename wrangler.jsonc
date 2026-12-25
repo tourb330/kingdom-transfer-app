@@ -1,0 +1,3 @@
+{ "name": "booking", "main": "dist/worker.js", "compatibility_date": "2026-12-01", "no_bundle": true,
+  "observability": { "enabled": true },
+  "d1_databases": [{ "binding": "DB", "database_name": "kingdom-transfer", "database_id": "89bc40e3-08ac-4278-a740-cb160daba2e1" }] }
