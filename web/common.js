@@ -13,7 +13,7 @@ const $ = id => document.getElementById(id);
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { } } };
 async function api(method, path, body) {
   let r;
-  try { r = await fetch(path, { method, credentials: 'same-origin', headers: method === 'GET' ? {} : { 'content-type': 'application/json' }, body: method === 'GET' ? undefined : JSON.stringify(body || {}) }); } catch { throw Object.assign(new Error('offline'), { code: 'offline' }); }
+  try { r = await fetch(path, { method, credentials: 'same-origin', headers: method === 'GET' ? {} : { 'content-type': typeof body === 'string' ? 'text/plain' : 'application/json' }, body: method === 'GET' ? undefined : typeof body === 'string' ? body : JSON.stringify(body || {}) }); } catch { throw Object.assign(new Error('offline'), { code: 'offline' }); }
   const d = await r.json().catch(() => ({ error: 'server_error' }));
   if (!r.ok) throw Object.assign(new Error(d.error), { code: d.error, data: d, status: r.status });
   return d;

@@ -39,6 +39,21 @@ with sync_playwright() as p:
     a.locator('.seg').first.locator('button').nth(3).click(); a.locator('.fline').first.wait_for(); assert a.locator('h2',has_text='정해야 할 요금 15건').count()==1
     a.locator('.panel',has_text='아이에아').locator('button',has_text='$45').click(); expect(a.locator('.msg.good')).to_contain_text('$45'); assert a.locator('h2',has_text='14건').count()==1
     a.locator('.fline',has_text='와이키키').click(); i=a.locator('form input').first; assert i.input_value()=='35'; i.fill('38'); a.click('text="요금 저장"'); expect(a.locator('.msg.good')).to_contain_text('$38'); wide(a,'fare-edit')
+    # English office: no Korean may be left except names, the language button and the bilingual app links
+    def english(n):
+        a.wait_for_timeout(350); t=a.evaluate("""()=>{const c=document.body.cloneNode(true);c.querySelectorAll('nav,.lg,pre,script,.voice .seg').forEach(x=>x.remove());let t=c.textContent;document.querySelectorAll('input,textarea,[aria-label]').forEach(x=>{t+='\\n'+(x.placeholder||'')+'\\n'+(x.getAttribute('aria-label')||'')});return t}""")
+        left=[x for x in re.findall(r'[^\n]{0,20}[가-힣]+[^\n]{0,20}',t.replace('김하나','').replace('한국어','').replace('한국 Korea',''))]; assert not left,(n,left[:5]); wide(a,'en-'+n)
+    asked=[]; a.on('dialog',lambda x:asked.append(x.message))
+    a.locator('.lg button',has_text='English').click(); a.wait_for_selector('article, .mute'); assert a.title().endswith('Kingdom Office')
+    for k,n in enumerate(['list','new','drivers','fares','set']): a.locator('.seg').first.locator('button').nth(k).click(); english(n)
+    a.locator('.fline').first.click() if a.locator('.fline').count() else None
+    a.locator('.seg').first.locator('button').nth(3).click(); a.locator('.fline').first.click(); english('fare'); 
+    a.locator('.seg').first.locator('button').nth(2).click(); a.locator('details >> nth=1').evaluate('e=>e.open=true'); a.click('text="New PIN"'); a.wait_for_selector('.msg.good .code'); english('pin')
+    a.locator('.seg').first.locator('button').nth(0).click(); a.wait_for_timeout(300); a.locator('select').last.select_option('all'); a.locator('article button',has_text='Open').first.click(); a.wait_for_selector('dialog[open]'); a.evaluate("document.querySelectorAll('dialog details').forEach(d=>d.open=true)"); a.click('dialog >> text="Driver details"') if a.locator('dialog button:not([disabled])',has_text='Driver details').count() else None; a.click('dialog >> text="Show history"'); a.wait_for_selector('dialog li')
+    ht=a.inner_text('dialog'); assert not re.search('[가-힣]',re.sub('김하나|Kingdom.*?4207','',a.evaluate("(()=>{const d=document.querySelector('dialog').cloneNode(true);return d.textContent})()"))),re.findall('.{10}[가-힣]+.{10}',ht)[:4]
+    a.locator('dialog').screenshot(path='/tmp/s-en-edit.png'); a.click('dialog >> text="Close"'); a.locator('article button.danger').first.click(); a.wait_for_timeout(400); a.locator('select').last.select_option('trash'); english('trash'); a.click('article >> text="Restore"'); a.wait_for_timeout(400)
+    assert asked and not any(re.search('[가-힣]',re.sub('김하나','',m)) for m in asked),asked
+    a.locator('.lg button',has_text='한국어').click(); a.wait_for_selector('text="예약 추가"')
     c.goto(B); assert c.locator('nav a').count()==2
     for l in ['en','ja','zh','es']: c.select_option('.langs',l); c.wait_for_timeout(350); wide(c,'c-'+l)
     c.select_option('.langs','ko'); c.click('text=내 예약 확인'); c.fill('#fcode',code.lower()); c.fill('#flast','5678'); c.click('form button'); c.wait_for_selector('.st.completed'); wide(c,'find')
@@ -53,7 +68,7 @@ def voice(f,lang,label,perm=True,init=None):
         c=b.new_context(viewport={'width':390,'height':844},device_scale_factor=2,has_touch=True,is_mobile=True); v=c.new_page(); er=[]; v.on('pageerror',lambda e:er.append(str(e)))
         if init: v.add_init_script(init)
         got={}
-        v.on('request',lambda r: got.update(json.loads(r.post_data)) if r.url.endswith('/api/transcribe') else None)
+        v.on('request',lambda r: got.update(wav=r.post_data,lang=r.url.split('lang=')[1]) if '/api/transcribe' in r.url else None)
         v.goto(B); v.select_option('.langs',lang if lang!='en' else 'en'); v.click('.voice summary'); v.click(f'.voice >> text="{label}"'); v.click('[data-mic]')
         if not perm or init: v.wait_for_selector('.voice .msg'); t=v.inner_text('.voice .msg'); assert not er,er; b.close(); return t,None
         v.wait_for_timeout(1500); assert v.locator('.voice meter').count()==1
@@ -61,7 +76,7 @@ def voice(f,lang,label,perm=True,init=None):
         w=v.evaluate('document.documentElement.scrollWidth'); assert w<=390; v.screenshot(path=f'/tmp/s-voice-{lang}.png',full_page=True); assert not er,er; b.close(); return t,(got,val)
 import base64
 for f in sorted(glob.glob('test/audio/*.wav')):
-    n=f.split('/')[-1][:3]; l=n[:2]; t,(g,val)=voice(f,l,{'en':'English','ja':'日本語','ko':'한국어'}[l]); raw=base64.b64decode(g['wav']); print(n,g['lang'],round((len(raw)-44)/32000,1),'s |',t.replace(chr(10),' / ')[:110]); 
+    n=f.split('/')[-1][:3]; l=n[:2]; t,(g,val)=voice(f,l,{'en':'English','ja':'日本語','ko':'한국어'}[l]); raw=base64.b64decode(g['wav']); open('/tmp/a/up-'+n+'.wav','wb').write(raw); print(n,g['lang'],round((len(raw)-44)/16000,1),'s |',t.replace(chr(10),' / ')[:110]); 
     if l=='ko': assert val['ptime']=='14:30' and val['passengers']=='3' and val['flight']=='HA456',val
 print('denied:',voice(None,'ko','한국어',perm=False)[0].replace(chr(10),' / '))
 print('no api:',voice(None,'ko','한국어',init='Object.defineProperty(navigator,"mediaDevices",{value:undefined})')[0].replace(chr(10),' / '))

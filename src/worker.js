@@ -269,13 +269,14 @@ const HINT = {
   ja: 'ホノルルの空港送迎の予約です。空港、ワイキキ、コオリナ、アラモアナ、ハイアットリージェンシー、シェラトン・ワイキキ、ヒルトン・ハワイアン・ビレッジ、アウラニ、ハレクラニ、ハワイアン航空456便、午後2時半、荷物、ベビーシート。',
   ko: '호놀룰루 공항 송영 예약입니다. 공항, 와이키키, 코올리나, 알라모아나, 하얏트 리젠시, 쉐라톤 와이키키, 힐튼 하와이안 빌리지, 아울라니, 할레쿨라니, 호텔 리뉴, 터틀베이 리조트, 하와이안항공 456편, 오후 2시 30분, 가방, 유아 카시트.',
 };
-async function transcribe(env, ip, o) {
-  if (!Object.hasOwn(HINT, o.lang) || typeof o.wav !== 'string' || !/^UklGR/.test(o.wav)) throw new Bad('invalid_request');
+// The recording arrives as plain base64 text and is passed on untouched, to stay well inside the free plan's CPU limit.
+async function transcribe(env, ip, lang, wav) {
+  if (!Object.hasOwn(HINT, lang) || !wav.startsWith('UklGR')) throw new Bad('invalid_request');
   await limit(env, `v:${ip}`, 30, 600000); await limit(env, 'v:all', 700, DAY);
   let r;
-  try { r = await env.AI.run('@cf/openai/whisper-large-v3-turbo', { audio: o.wav, language: o.lang, initial_prompt: HINT[o.lang], vad_filter: true, condition_on_previous_text: false }); } catch (e) { console.error('voice failed', e.message); throw new Bad('voice_unavailable', 503); }
+  try { r = await env.AI.run('@cf/openai/whisper-large-v3-turbo', { audio: wav, language: lang, initial_prompt: HINT[lang], vad_filter: true, condition_on_previous_text: false }); } catch (e) { console.error('voice failed', e.message); throw new Bad('voice_unavailable', 503); }
   const t = String((r && r.text) || '').replace(/\s+/g, ' ').trim().slice(0, 600), bare = x => x.replace(/[\s.,、。]/g, '');
-  return json({ text: bare(HINT[o.lang]).includes(bare(t)) && bare(t).length > 12 ? '' : t });
+  return json({ text: bare(HINT[lang]).includes(bare(t)) && bare(t).length > 12 ? '' : t });
 }
 
 async function api(req, env, ctx, url) {
@@ -283,9 +284,14 @@ async function api(req, env, ctx, url) {
   let o = {};
   if (m !== 'GET') {
     if (req.headers.get('origin') !== url.origin) throw new Bad('bad_origin', 403);
+    if (p === '/api/transcribe' && m === 'POST') {
+      if (Number(req.headers.get('content-length')) > 700000) throw new Bad('too_long', 413);
+      const wav = await req.text(); if (wav.length > 700000) throw new Bad('too_long', 413);
+      return transcribe(env, await sha((req.headers.get('cf-connecting-ip') || 'local') + (env.PEPPER || '')), url.searchParams.get('lang') || '', wav);
+    }
     if (!(req.headers.get('content-type') || '').startsWith('application/json')) throw new Bad('invalid_request', 415);
     const raw = await req.text();
-    if (raw.length > (p === '/api/transcribe' ? 1300000 : 20000)) throw new Bad('too_long', 413);
+    if (raw.length > 20000) throw new Bad('too_long', 413);
     try { o = JSON.parse(raw); } catch { throw new Bad('invalid_request'); }
     if (!o || typeof o !== 'object' || Array.isArray(o)) throw new Bad('invalid_request');
   }
@@ -303,7 +309,6 @@ async function api(req, env, ctx, url) {
     const now = hawaiiNowMin();
     return json({ bookings: results.map(({ phone, dn, dp, dv, dl, pickup_min, ...b }) => ({ ...b, driver: dn && ['confirmed', 'accepted', 'on_the_way', 'arrived', 'picked_up'].includes(b.status) && (now >= pickup_min - 60 || ['on_the_way', 'arrived'].includes(b.status)) ? { name: dn, phone: dp, vehicle: dv, plate: dl } : null })) });
   }
-  if (R === 'POST /api/transcribe') return transcribe(env, ip, o);
   if (R === 'POST /api/voice-problem') { await limit(env, `vp:${ip}`, 20, 600000); console.log('voice problem', JSON.stringify({ code: text(o.code, 40), why: text(o.why, 120), lang: text(o.lang, 5), app: !!o.app, ua: (req.headers.get('user-agent') || '').slice(0, 200) })); return json({ ok: true }); }
   if (R === 'GET /api/setup') return json({ needed: !await env.DB.prepare('SELECT 1 FROM admin').first() });
   if (R === 'POST /api/setup') {

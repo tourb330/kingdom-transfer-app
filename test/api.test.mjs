@@ -130,9 +130,9 @@ test('delete a driver', async () => {
   assert.equal((await patch(b.d.code, { status: 'confirmed' })).s, 200);
 });
 test('voice endpoint', async () => {
-  const wav = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(900000)]).toString('base64'), v = (o, h = {}) => call('POST', '/api/transcribe', { lang: 'ko', wav, ...o }, null, h);
+  const wav = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(420000)]).toString('base64'), v = async (o = {}, h = {}) => { const r = await fetch(`${B}/api/transcribe?lang=${o.lang || 'ko'}`, { method: 'POST', headers: { origin: B, 'content-type': 'text/plain', ...h }, body: o.wav || wav }); return { s: r.status, d: await r.json() }; };
   const a = await v(); assert.equal(a.s, 200, JSON.stringify(a.d)); assert.match(a.d.text, /공항에서/); assert.equal((await v({ lang: 'ja' })).d.text, ''); assert.equal((await v({ lang: 'en' })).d.error, 'voice_unavailable');
-  assert.equal((await v({ lang: 'constructor' })).s, 400); assert.equal((await v({ wav: 'AAAA' })).s, 400); assert.equal((await v({}, { origin: 'https://evil.com' })).s, 403); assert.equal((await v({ wav: 'UklGR' + 'A'.repeat(1400000) })).s, 413);
+  assert.equal((await v({ lang: 'constructor' })).s, 400); assert.equal((await v({ wav: 'AAAA' })).s, 400); assert.equal((await v({}, { origin: 'https://evil.com' })).s, 403); assert.equal((await v({ wav: 'UklGR' + 'A'.repeat(700001) })).s, 413);
   assert.equal((await call('POST', '/api/voice-problem', { code: 'denied', why: 'NotAllowedError', lang: 'ko', app: true })).s, 200);
   let s; for (let i = 0; i < 32; i++) s = (await v({}, { 'cf-connecting-ip': '7.7.7.7' })).s; assert.equal(s, 429);
 });

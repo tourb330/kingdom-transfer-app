@@ -82,7 +82,7 @@ function parseSpeech(raw, { today, zones, places }) {
   while ((m = take(new RegExp(`(?:(오전|오후|아침|새벽|저녁|밤|낮)\\s*|(?<![가-힣]))${kn}\\s*시\\s*(?:(반)|(\\d{1,2}|[일이삼사오육칠팔구십]{1,3})\\s*분)?`)))) time(m.index, part(m[1]), num(m[2]), m[3] ? 30 : sino(m[4]));
   while ((m = take(/(午前|午後|早朝|朝|昼|夕方|夜)?の?\s*(\d{1,2}|十[一二]?|[一二三四五六七八九])\s*時\s*(?:(半)|(\d{1,2}|[一二三四五六七八九十]{1,3})\s*分)?/))) time(m.index, part(m[1]), num(m[2]), m[3] ? 30 : sino(m[4]));
   while ((m = take(/(오전|오후|아침|새벽|저녁|밤|午前|午後|朝|夕方|夜)?\s*(\d{1,2}):(\d{2})\s*([ap])?\.?\s?m?\.?/i))) time(m.index, m[4] ? m[4].toLowerCase() + 'm' : part(m[1]), +m[2], +m[3]);
-  while ((m = take(new RegExp(`\\b${en}(?:[ :](\\d{2}|thirty|fifteen|ten|twenty|forty[- ]five|forty|fifty))?\\s*([ap])\\.?\\s?m\\b\\.?`, 'i')))) time(m.index, m[3].toLowerCase() + 'm', num(m[1]), m[2] ? (/five/i.test(m[2]) ? 45 : { thirty: 30, fifteen: 15, ten: 10, twenty: 20, forty: 40, fifty: 50 }[m[2].toLowerCase()] ?? +m[2]) : 0);
+  while ((m = take(new RegExp(`\\b${en}(?:[ :.](\\d{2}|thirty|fifteen|ten|twenty|forty[- ]five|forty|fifty))?\\s*([ap])\\.?\\s?m\\b\\.?`, 'i')))) time(m.index, m[3].toLowerCase() + 'm', num(m[1]), m[2] ? (/five/i.test(m[2]) ? 45 : { thirty: 30, fifteen: 15, ten: 10, twenty: 20, forty: 40, fifty: 50 }[m[2].toLowerCase()] ?? +m[2]) : 0);
   while ((m = take(new RegExp(`\\b${en}\\s*(?:o'?clock)?\\s*in the (morning|afternoon|evening)`, 'i')))) time(m.index, /morn/i.test(m[2]) ? 'am' : /after/i.test(m[2]) ? 'pm' : 'night', num(m[1]), 0);
   while ((m = take(/\bnoon\b|정오|正午/i))) times.push([m.index, '12:00']);
   if (take(new RegExp(`\\b${en}\\s*o'?clock`, 'i')) || take(/\bat \d{1,2}(?: \d{2})?\b(?!\s*[A-Za-z]*\s*(?:st|ave|road|rd))/i) || take(/자정|真夜中|midnight/i)) ask.push('time');
@@ -128,6 +128,8 @@ const VT = {
   ko: { title: '말로 예약하기', how: '말하기를 누르고 말한 뒤 멈추기를 누르세요. 보내기 전에 모든 칸을 꼭 확인해 주세요.', ex: '예: "내일 오후 2시 30분 공항에서 하얏트 리젠시까지 3명, 가방 4개, 하와이안항공 456편"', speak: '말하기', stop: '멈추기', fill: '예약 칸 채우기', clear: '지우기', hear: '녹음 중입니다. 말씀하세요.', work: '말을 글로 바꾸는 중…', allow: '휴대폰이 물으면 마이크를 허용해 주세요.', heard: '알아들은 내용 (고칠 수 있습니다)', kb: '글로 적거나 키보드의 마이크로 말한 뒤 "예약 칸 채우기"를 눌러도 됩니다.', priv: '녹음은 글로 바꾸기 위해서만 서버로 보내며 저장하지 않습니다.', err: { denied: '마이크가 차단되어 있습니다. 휴대폰 설정에서 이 사이트나 앱의 마이크를 허용하고 다시 해 주세요.', nomic: '마이크를 찾을 수 없습니다.', browser: '이 브라우저에서는 녹음할 수 없습니다. 카카오톡 같은 앱 안이 아니라 Safari나 Chrome에서 열어 주세요.', mic: '마이크가 작동하지 않았습니다. 마이크를 쓰는 다른 앱을 닫고 다시 해 주세요.', quiet: '말소리가 들리지 않았습니다. 휴대폰을 가까이 대고 다시 말해 주세요.', too_many_attempts: '시도가 너무 많습니다. 10분 뒤에 다시 해 주세요.', voice_unavailable: '음성 인식이 지금 바쁩니다. 다시 시도해 주세요.', offline: '인터넷 연결이 없습니다. 연결을 확인해 주세요.', other: '문제가 생겼습니다. 다시 시도해 주세요.' }, got: '입력한 내용', check: '내용이 맞는지 확인해 주세요.', need: '더 필요한 내용', none: '예약 내용을 찾지 못했습니다. 장소, 날짜, 시간, 인원을 말해 주세요.', drive: '반드시 차를 세운 뒤에 사용하세요.', nohotel: '호텔 이름 또는 주소', ask: { phone: '전화번호', seat: '카시트 종류 (유아용 또는 부스터)', date: '날짜', time: '시간 (오전·오후도 함께 말해 주세요)', time10: '10분 단위 시간', two: '날짜와 시간은 하나만 (두 개로 들렸습니다)', place: '출발지와 도착지', people: '인원', arrival: '픽업 시간 (도착 시간으로 들렸습니다)', again: '고쳐 말한 부분이 있습니다. 글 칸을 지우고 한 문장으로 다시 말해 주세요.' }, lang: '말하는 언어' },
 };
 // Records in the page itself (works in Safari, Chrome and installed apps) and lets our own server turn it into text.
+// 8-bit mu-law halves the upload without hurting recognition.
+const ulaw = x => { const s = x < 0 ? 0x80 : 0, m = Math.min(32635, Math.round(Math.abs(x) * 32767)) + 132; let e = 7; for (let b = 0x4000; e > 0 && !(m & b); b >>= 1) e--; return ~(s | e << 4 | m >> e + 3 & 15) & 255; };
 const recorder = {
   ok: () => !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder && (window.AudioContext || window.webkitAudioContext)),
   // onLevel(0..1, seconds) while recording; resolves to { stop, done } where done gives base64 WAV (16 kHz mono) or throws { code }.
@@ -147,10 +149,10 @@ const recorder = {
         try {
           if (!parts.length) throw { code: 'quiet', why: 'no data' };
           const buf = await new Blob(parts, { type: mr.mimeType || parts[0].type }).arrayBuffer(), a = await new Promise((y, n) => { const p = ctx.decodeAudioData(buf, y, n); if (p && p.catch) p.catch(n); }).catch(e => { throw { code: 'mic', why: 'decode ' + mr.mimeType }; });
-          const src = a.getChannelData(0), step = a.sampleRate / 16000, n = Math.min(Math.floor(src.length / step), 16000 * 26), v = new DataView(new ArrayBuffer(44 + n * 2)); let peak = 0;
-          for (let i = 0; i < n; i++) { let x = 0, c = 0; for (let j = Math.floor(i * step), e = Math.max(j + 1, Math.floor((i + 1) * step)); j < e && j < src.length; j++) { x += src[j]; c++; } x = c ? x / c : 0; peak = Math.max(peak, Math.abs(x)); v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, x)) * 32767, true); }
+          const src = a.getChannelData(0), step = a.sampleRate / 16000, n = Math.min(Math.floor(src.length / step), 16000 * 26), v = new DataView(new ArrayBuffer(44 + n + n % 2)); let peak = 0;
+          for (let i = 0; i < n; i++) { let x = 0, c = 0; for (let j = Math.floor(i * step), e = Math.max(j + 1, Math.floor((i + 1) * step)); j < e && j < src.length; j++) { x += src[j]; c++; } x = c ? x / c : 0; peak = Math.max(peak, Math.abs(x)); v.setUint8(44 + i, ulaw(x)); }
           if (n < 4800 || peak < 0.004) throw { code: 'quiet', why: `n ${n} peak ${peak.toFixed(4)}` };
-          const w = (o, t) => [...t].forEach((c, k) => v.setUint8(o + k, c.charCodeAt(0))); w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
+          const w = (o, t) => [...t].forEach((c, k) => v.setUint8(o + k, c.charCodeAt(0))); w(0, 'RIFF'); v.setUint32(4, 36 + n + n % 2, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 7, true); v.setUint16(22, 1, true); v.setUint32(24, 16000, true); v.setUint32(28, 16000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); w(36, 'data'); v.setUint32(40, n, true);
           const u = new Uint8Array(v.buffer); let b = ''; for (let i = 0; i < u.length; i += 0x8000) b += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); yes(btoa(b));
         } catch (e) { no(e.code ? e : { code: 'mic', why: String(e.message || e) }); } finally { ctx.close().catch(() => { }); }
       };
@@ -194,7 +196,7 @@ function voiceBox({ lang, meta, role, apply }) {
         mic.disabled = false; mic.textContent = '■ ' + t.stop; msg.replaceChildren(h('div', { class: 'note' }, h('p', {}, '🔴 ', t.hear, ' ', sec), bar));
         const wav = await live.done; live = null; if (my !== run) return idle();
         mic.disabled = true; mic.textContent = t.work; msg.replaceChildren(h('p', {}, t.work));
-        const r = await api('POST', '/api/transcribe', { lang: vl, wav }); if (my !== run) return;
+        const r = await api('POST', '/api/transcribe?lang=' + vl, wav); if (my !== run) return;
         if (!r.text) throw { code: 'quiet', why: 'no words' };
         ta.value = [ta.value.trim(), r.text].filter(Boolean).join(', '); idle(); fill();
       } catch (e) { live = null; if (my === run) failed(e.code ? e : { code: 'other', why: String(e.message || e) }); }

@@ -49,6 +49,16 @@ c('午後二時三十分 空港からワイキキ', { pickup_time: '14:30' }); c
 c('와이키키 비치 메리어트에서 폴리네시안 문화 센터 왕복 토요일 오전 11시 저녁 9시 6명', { trip: 'round_trip', to: 'Polynesian Cultural Center', pickup_time: '11:00', return_time: '21:00', passengers: 6 });
 c('폴리네시안 문화 센터', { pickup_time: undefined, ask: ['place'] }); c('내일오후네시 공항에서 와이키키', { pickup_time: '16:00' }); c('내일 오후네시반', { pickup_time: '16:30' });
 c('Halekulani to the airport on the 27th at 8 PM three of us', { pickup_date: '2026-12-27', pickup_time: '20:00', passengers: 3 }); c('Tuesday 10 AM Aulani to Waikele outlets and back', { trip: 'round_trip', to: 'Waikele Premium Outlets' });
+// Exactly what the recogniser returned for the spoken test files
+c('From the airport to Hyatt Regency Waikiki, tomorrow at 2.30 PM, 3 people, 4 bags, flight HA 456.', { from: HNL, to: HY, pickup_date: '2026-12-25', pickup_time: '14:30', passengers: 3, bags: 4, flight: 'HA456' });
+c('Pick up a Aulani going to the airport on December 28th at 9 AM, two adults and one child.', { from: AU, to: HNL, pickup_date: '2026-12-28', pickup_time: '09:00', passengers: 3 });
+c('明日の午後2時半、空港からハイアットリージェンシーまで、3人、荷物4つ、ハワイアン航空456便。', { from: HNL, to: HY, pickup_time: '14:30', flight: 'HA456' });
+c('12月28日の午前9時に、アウラニから空港まで、大人2人、子供1人です。', { from: AU, to: HNL, pickup_date: '2026-12-28', pickup_time: '09:00', passengers: 3 });
 // Nothing to find, and awkward input
 c('안녕하세요', {}); c('hello, how are you', {}); c('', {});
 test('odd input never throws', () => { for (const x of ['((((', '+++', '99월 99일 99시 99분', '2/30 at 25:99', '\\d+', 'from from to to', '시시시', '1'.repeat(600), '🎤🎤']) m.exports.parseSpeech(x, { today, zones, places }); });
+test('every office phrase has an English version', () => {
+  const s = readFileSync('web/admin.js', 'utf8'), at = s.indexOf('const EN = ') + 11, EN = new Function('return ' + s.slice(at, s.indexOf('\n  };', at) + 4))(), keys = [...s.matchAll(/tr\('((?:[^'\\]|\\.)*)'\)/g)].map(m => new Function(`return '${m[1]}'`)());
+  assert.ok(keys.length > 150); for (const k of keys) assert.ok(EN[k], k);
+  for (const [k, v] of Object.entries(EN)) { assert.ok(!/[가-힣]/.test(v), v); assert.equal(k.split('{}').length, v.split('{}').length, k); }
+});
