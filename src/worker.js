@@ -46,7 +46,7 @@ const SEC = {
   'strict-transport-security': 'max-age=31536000',
   'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; media-src blob:; manifest-src 'self'; worker-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
 };
-const json = (o, status = 200, h = {}) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...SEC, ...h } });
+const json = (o, status = 200, h = {}) => new Response(JSON.stringify(o), { status, headers: { 'x-kt-build': BUILD, 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...SEC, ...h } });
 const file = (body, type, cache = 'no-cache') => new Response(body, { headers: { 'content-type': type, 'cache-control': cache, ...SEC } });
 
 const text = (v, max, req, code) => {
@@ -298,6 +298,7 @@ async function api(req, env, ctx, url) {
   const ip = await sha((req.headers.get('cf-connecting-ip') || 'local') + (env.PEPPER || ''));
   const R = `${m} ${p}`;
 
+  if (R === 'GET /api/version') return json({ build: BUILD });
   if (R === 'GET /api/meta') return json({ zones, places: places.map(x => [x[0], x[1]]), settings: await settings(env), today: new Date(hawaiiNowMin() * 60000).toISOString().slice(0, 10) });
   if (R === 'POST /api/quote') { const { q } = await priceFor(env, o); return json(q); }
   if (R === 'POST /api/bookings') { if (o.website) throw new Bad('invalid_request'); return createBooking(req, env, ctx, o, { role: 'customer', actor: 'customer' }); }
@@ -470,7 +471,7 @@ const manifest = (name, short, start, icon) => JSON.stringify({ name, short_name
 const HTML = 'text/html; charset=utf-8', JS = 'text/javascript; charset=utf-8';
 const STATIC = {
   '/': () => file(indexHtml, HTML), '/driver': () => file(driverHtml, HTML), '/admin': () => file(adminHtml, HTML),
-  '/app.css': () => file(css, 'text/css; charset=utf-8'), '/common.js': () => file(commonJs, JS), '/voice.js': () => file(voiceJs, JS), '/index.js': () => file(indexJs, JS), '/driver.js': () => file(driverJs, JS), '/admin.js': () => file(adminJs, JS), '/sw.js': () => file(swJs, JS),
+  '/app.css': () => file(css, 'text/css; charset=utf-8'), '/common.js': () => file(commonJs.replace('__BUILD__', BUILD), JS), '/voice.js': () => file(voiceJs, JS), '/index.js': () => file(indexJs, JS), '/driver.js': () => file(driverJs, JS), '/admin.js': () => file(adminJs, JS), '/sw.js': () => file(swJs, JS),
   '/icon-192.png': () => file(icon192, 'image/png', 'public, max-age=86400'), '/icon-512.png': () => file(icon512, 'image/png', 'public, max-age=86400'),
   '/logo.webp': () => file(logo, 'image/webp', 'public, max-age=86400'),
   '/driver-192.png': () => file(driver192, 'image/png', 'public, max-age=86400'), '/driver-512.png': () => file(driver512, 'image/png', 'public, max-age=86400'), '/admin-192.png': () => file(admin192, 'image/png', 'public, max-age=86400'), '/admin-512.png': () => file(admin512, 'image/png', 'public, max-age=86400'),

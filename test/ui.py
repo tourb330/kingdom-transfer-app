@@ -62,7 +62,7 @@ with sync_playwright() as p:
     print('console',errs)
 import glob,json,os
 # Voice booking: the browser records a spoken file through a fake microphone and really encodes and uploads it.
-def voice(f,lang,label,perm=True,init=None):
+def voice(f,lang,label,perm=True,init=None,full=False):
     with sync_playwright() as p:
         b=p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-proxy-server','--use-fake-device-for-media-stream']+(['--use-fake-ui-for-media-stream'] if perm else ['--deny-permission-prompts'])+([f'--use-file-for-fake-audio-capture={os.path.abspath(f)}%noloop'] if f else []))
         c=b.new_context(viewport={'width':390,'height':844},device_scale_factor=2,has_touch=True,is_mobile=True); v=c.new_page(); er=[]; v.on('pageerror',lambda e:er.append(str(e)))
@@ -70,7 +70,7 @@ def voice(f,lang,label,perm=True,init=None):
         got={}
         v.on('request',lambda r: got.update(wav=r.post_data,lang=r.url.split('lang=')[1]) if '/api/transcribe' in r.url else None)
         v.goto(B); v.select_option('.langs',lang if lang!='en' else 'en'); v.click('.voice summary'); v.click(f'.voice >> text="{label}"'); v.click('[data-mic]')
-        if not perm or init: v.wait_for_selector('.voice .msg'); t=v.inner_text('.voice .msg'); assert not er,er; b.close(); return t,None
+        if not full and (not perm or init): v.wait_for_selector('.voice .msg'); t=v.inner_text('.voice .msg'); assert not er,er; b.close(); return t,None
         v.wait_for_timeout(1500); assert v.locator('.voice meter').count()==1
         v.wait_for_selector('.voice .msg',timeout=40000); t=v.inner_text('.voice .msg >> nth=0'); val={k:v.input_value('#'+k) for k in ['pdate','ptime','passengers','bags','flight','to_text']}
         w=v.evaluate('document.documentElement.scrollWidth'); assert w<=390; v.screenshot(path=f'/tmp/s-voice-{lang}.png',full_page=True); assert not er,er; b.close(); return t,(got,val)
@@ -78,5 +78,17 @@ import base64
 for f in sorted(glob.glob('test/audio/*.wav')):
     n=f.split('/')[-1][:3]; l=n[:2]; t,(g,val)=voice(f,l,{'en':'English','ja':'日本語','ko':'한국어'}[l]); raw=base64.b64decode(g['wav']); open('/tmp/a/up-'+n+'.wav','wb').write(raw); print(n,g['lang'],round((len(raw)-44)/16000,1),'s |',t.replace(chr(10),' / ')[:110]); 
     if l=='ko': assert val['ptime']=='14:30' and val['passengers']=='3' and val['flight']=='HA456',val
+_,(g,val)=voice('test/audio/ko1.wav','ko','한국어',init='AudioContext.prototype.createScriptProcessor=()=>{throw 1}',full=True); raw=base64.b64decode(g['wav']); assert len(raw)>100000; print('spare recorder ok',len(raw))
+# An open old page must replace itself, but never while something is half typed.
+with sync_playwright() as p:
+    b=p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-proxy-server']); v=b.new_page(); new=[False]; n=[0]
+    def rt(r):
+        x=r.fetch(); hd=dict(x.headers)
+        if new[0]: hd['x-kt-build']='newversion00'
+        r.fulfill(response=x,headers=hd)
+    v.route('**/api/*',rt); v.on('load',lambda *_:n.__setitem__(0,n[0]+1)); v.goto(B); v.wait_for_selector('#from_text'); assert n[0]==1; my=v.evaluate('MY_BUILD'); assert re.fullmatch('[0-9a-f]{12}',my),my
+    fire="document.dispatchEvent(new Event('visibilitychange'))"
+    v.fill('#name','half typed'); new[0]=True; v.evaluate(fire); v.wait_for_selector('#upd'); assert n[0]==1 and v.input_value('#name')=='half typed'; v.click('#upd button'); v.wait_for_timeout(1200); assert n[0]==2,n
+    v.wait_for_timeout(1500); assert n[0]==2,('reload loop',n); v.evaluate('sessionStorage.clear()'); v.evaluate('updater.go()'); v.wait_for_timeout(1500); assert n[0]==3,n; print('self update ok'); b.close()
 print('denied:',voice(None,'ko','한국어',perm=False)[0].replace(chr(10),' / '))
 print('no api:',voice(None,'ko','한국어',init='Object.defineProperty(navigator,"mediaDevices",{value:undefined})')[0].replace(chr(10),' / '))

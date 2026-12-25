@@ -11,9 +11,27 @@ function h(tag, attrs, ...kids) {
 }
 const $ = id => document.getElementById(id);
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { } } };
+// Installed apps can keep an old page open for days. Every answer carries the server's version; when it differs, the page
+// reloads itself as soon as nothing would be lost, and otherwise offers a button.
+const MY_BUILD = '__BUILD__';
+let dirty = false; addEventListener('input', () => { dirty = true; }, true);
+const updater = {
+  want: '',
+  seen(b) { if (b && !MY_BUILD.startsWith('__') && b !== MY_BUILD && b !== this.want) { this.want = b; this.go(); } },
+  busy: () => dirty || !!document.querySelector('dialog[open], .msg.good .code, [data-rec]'),
+  go(force) {
+    if (!this.want) return; let last = {}; try { last = JSON.parse(sessionStorage.getItem('kt_upd')) || {}; } catch { }
+    const again = last.b === this.want && Date.now() - last.t < 60000; // a new version takes a minute to reach every server
+    if (force || (!this.busy() && !again)) { try { sessionStorage.setItem('kt_upd', JSON.stringify({ b: this.want, t: Date.now() })); } catch { } return location.reload(); }
+    if (!$('upd')) document.body.prepend(h('div', { id: 'upd', role: 'status' }, h('span', {}, { ko: '새 버전이 있습니다.', ja: '新しいバージョンがあります。', zh: '有新版本。', es: 'Hay una versión nueva.' }[document.documentElement.lang] || 'A new version is ready.'), h('button', { onclick: () => this.go(true) }, { ko: '업데이트', ja: '更新', zh: '更新', es: 'Actualizar' }[document.documentElement.lang] || 'Update')));
+  },
+  check() { if (document.hidden) return; if (updater.want) updater.go(); else fetch('/api/version', { cache: 'no-store' }).then(r => updater.seen(r.headers.get('x-kt-build'))).catch(() => { }); },
+};
+document.addEventListener('visibilitychange', updater.check); addEventListener('pageshow', e => { if (e.persisted) updater.check(); }); setInterval(updater.check, 120000);
 async function api(method, path, body) {
   let r;
   try { r = await fetch(path, { method, credentials: 'same-origin', headers: method === 'GET' ? {} : { 'content-type': typeof body === 'string' ? 'text/plain' : 'application/json' }, body: method === 'GET' ? undefined : typeof body === 'string' ? body : JSON.stringify(body || {}) }); } catch { throw Object.assign(new Error('offline'), { code: 'offline' }); }
+  updater.seen(r.headers.get('x-kt-build'));
   const d = await r.json().catch(() => ({ error: 'server_error' }));
   if (!r.ok) throw Object.assign(new Error(d.error), { code: d.error, data: d, status: r.status });
   return d;
