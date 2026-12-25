@@ -8,7 +8,7 @@ with sync_playwright() as p:
         c=b.new_context(viewport={'width':390,'height':844},device_scale_factor=2,has_touch=True,is_mobile=True); g=c.new_page()
         g.on('console',lambda m:errs.append(m.text) if m.type=='error' else None); g.on('pageerror',lambda e:errs.append('PAGE '+str(e))); g.on('dialog',lambda x:x.accept()); return g
     def wide(g,n):
-        w=g.evaluate('document.documentElement.scrollWidth'); assert w<=390,(n,w); g.screenshot(path=f'/tmp/s-{n}.png',full_page=True)
+        w=g.evaluate('document.documentElement.scrollWidth'); assert w<=390,(n,w); tx=g.inner_text('body'); assert not re.search(r'\bnull\b|undefined|\[object|NaN',tx),(n,re.findall(r'.*(?:null|undefined|object|NaN).*',tx)); g.screenshot(path=f'/tmp/s-{n}.png',full_page=True)
     playing=lambda g:g.evaluate('alarm.ringing && !alarm.el.paused && !alarm.el.muted && alarm.el.volume===1')
     c=ctx(); c.goto(B); c.select_option('.langs','ko'); 
     c.fill('#from_text','hnl'); c.locator('#from-list li').first.click(); print('from',c.input_value('#from_text'),c.input_value('#from_zone'))
@@ -43,4 +43,13 @@ with sync_playwright() as p:
     for l in ['en','ja','zh','es']: c.select_option('.langs',l); c.wait_for_timeout(350); wide(c,'c-'+l)
     c.select_option('.langs','ko'); c.click('text=내 예약 확인'); c.fill('#fcode',code.lower()); c.fill('#flast','5678'); c.click('form button'); c.wait_for_selector('.st.completed'); wide(c,'find')
     for l in ['ja','ko']: r.select_option('.langs',l); r.wait_for_timeout(200); wide(r,'d-'+l)
+    # Voice booking with a stand-in microphone
+    FAKE="""window.SpeechRecognition=undefined;window.webkitSpeechRecognition=class{start(){window.__lang=this.lang;const m=window.__say;setTimeout(()=>{if(m==='deny')return this.onerror({error:'not-allowed'});if(m==='silent')return this.onend();this.onresult({results:[Object.assign([{transcript:m}],{isFinal:true})]});},50)}abort(){}}"""
+    vc=b.new_context(viewport={'width':390,'height':844},device_scale_factor=2,has_touch=True,is_mobile=True); vc.add_init_script(FAKE); v=vc.new_page(); v.on('pageerror',lambda e:errs.append('PAGE '+str(e)))
+    v.goto(B); v.select_option('.langs','ko'); v.click('.voice summary'); v.evaluate("window.__say='내일 오후 2시 30분 공항에서 하얏트 리젠시까지 3명, 가방 4개, 하와이안항공 456편'"); v.click('[data-mic]'); v.wait_for_selector('.voice .msg.good')
+    assert v.evaluate('window.__lang')=='ko-KR'; assert v.input_value('#pdate')==d(1) and v.input_value('#ptime')=='14:30' and v.input_value('#passengers')=='3' and v.input_value('#bags')=='4' and v.input_value('#flight')=='HA456' and v.input_value('#to_zone')=='waikiki' and v.input_value('#to_text').startswith('Hyatt Regency')
+    expect(v.locator('.fare b')).to_have_text('$38'); assert '성함' in v.inner_text('.voice .note'); assert v.locator('.code').count()==0; wide(v,'voice'); v.locator('.voice').screenshot(path='/tmp/s-voicebox.png')
+    v.click('.voice >> text="日本語"'); v.evaluate("window.__say='deny'"); v.click('[data-mic]'); v.wait_for_selector('.voice .msg:not(.good)'); assert v.evaluate('window.__lang')=='ja-JP'
+    v.click('.voice >> text="English"'); v.evaluate("window.__say='silent'"); v.click('[data-mic]'); expect(v.locator('.voice .msg')).to_contain_text('microphone key'); v.fill('.voice textarea','round trip Aulani to the airport'); v.click('.voice >> text="Fill in the form"'); assert v.input_value('#from_zone')=='ko_olina' and v.input_value('#passengers')=='3'; assert v.locator('#rdate').is_visible()
+    c.goto(B); c.select_option('.langs','zh'); wide(c,'voice-zh')
     print('console',errs)

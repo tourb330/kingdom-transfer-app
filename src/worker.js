@@ -6,6 +6,7 @@ import driverHtml from '../web/driver.html';
 import adminHtml from '../web/admin.html';
 import css from '../web/app.css';
 import commonJs from '../web/common.js?raw';
+import voiceJs from '../web/voice.js?raw';
 import indexJs from '../web/index.js?raw';
 import driverJs from '../web/driver.js?raw';
 import adminJs from '../web/admin.js?raw';
@@ -447,7 +448,7 @@ const manifest = (name, short, start, icon) => JSON.stringify({ name, short_name
 const HTML = 'text/html; charset=utf-8', JS = 'text/javascript; charset=utf-8';
 const STATIC = {
   '/': () => file(indexHtml, HTML), '/driver': () => file(driverHtml, HTML), '/admin': () => file(adminHtml, HTML),
-  '/app.css': () => file(css, 'text/css; charset=utf-8'), '/common.js': () => file(commonJs, JS), '/index.js': () => file(indexJs, JS), '/driver.js': () => file(driverJs, JS), '/admin.js': () => file(adminJs, JS), '/sw.js': () => file(swJs, JS),
+  '/app.css': () => file(css, 'text/css; charset=utf-8'), '/common.js': () => file(commonJs, JS), '/voice.js': () => file(voiceJs, JS), '/index.js': () => file(indexJs, JS), '/driver.js': () => file(driverJs, JS), '/admin.js': () => file(adminJs, JS), '/sw.js': () => file(swJs, JS),
   '/icon-192.png': () => file(icon192, 'image/png', 'public, max-age=86400'), '/icon-512.png': () => file(icon512, 'image/png', 'public, max-age=86400'),
   '/logo.webp': () => file(logo, 'image/webp', 'public, max-age=86400'),
   '/driver-192.png': () => file(driver192, 'image/png', 'public, max-age=86400'), '/driver-512.png': () => file(driver512, 'image/png', 'public, max-age=86400'), '/admin-192.png': () => file(admin192, 'image/png', 'public, max-age=86400'), '/admin-512.png': () => file(admin512, 'image/png', 'public, max-age=86400'),

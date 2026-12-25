@@ -114,6 +114,23 @@ function bookingForm({ meta, lang, role, path, onDone, preset }) {
     }, 250);
   }
   const FOC = { from_area_required: zones.from, to_area_required: zones.to, from_area_mismatch: zones.from, to_area_mismatch: zones.to, name_required: f.name, phone_required: f.phone, invalid_phone: f.phone, email_required: f.email, invalid_email: f.email, invalid_date: f.date, invalid_time: f.time, too_soon: f.time, time_passed: f.time, time_blocked: f.time, invalid_return_date: f.rdate, invalid_return_time: f.rtime, return_before_pickup: f.rdate, flight_required: f.flight, invalid_flight: f.flight };
+  // Fills only what was said; everything else keeps its value.
+  const applyVoice = (r, vt) => {
+    const got = [], put = (el, val, label, show) => { if (el.tagName === 'SELECT' && ![...el.options].some(o => o.value === String(val) && !o.disabled)) return false; el.value = val; got.push([label, show === undefined ? val : show]); return true; };
+    const press = (g, i, label) => { g.children[i].click(); got.push([label, g.children[i].textContent]); };
+    if (r.trip) press(segTrip, r.trip === 'round_trip' ? 1 : 0, t.oneway + ' / ' + t.round); if (r.tier) press(segTier, ['economy', 'premium', 'vip'].indexOf(r.tier), t.service);
+    for (const side of ['from', 'to']) if (r[side]) { texts[side].value = r[side][0]; zones[side].value = r[side][1]; got.push([t[side], [r[side][0], zn(r[side][1])].filter(Boolean).join(' · ')]); }
+    if (r.pickup_date) put(f.date, r.pickup_date, t.date, showDate(r.pickup_date, lang)); if (r.pickup_time) put(f.time, r.pickup_time, t.time, showTime(r.pickup_time, lang));
+    if (r.return_date) put(f.rdate, r.return_date, t.rdate, showDate(r.return_date, lang)); if (r.return_time) put(f.rtime, r.return_time, t.rtime, showTime(r.return_time, lang));
+    for (const [k, l] of [['passengers', t.pax], ['bags', t.bags], ['vehicles', t.cars], ['infant', t.infant], ['booster', t.booster]]) if (r[k] !== undefined) put(f[k], r[k], l);
+    if (r.flight) put(f.flight, r.flight, t.flight); if (r.name) put(f.name, r.name, t.name); if (r.phone) { f.cc.value = r.phone[0]; put(f.phone, r.phone[1], t.phone, [r.phone[0], r.phone[1]].filter(Boolean).join(' ')); }
+    refresh();
+    const need = []; for (const side of ['from', 'to']) if (!zones[side].value) need.push(t[side]); else if (!texts[side].value.trim()) need.push(`${t[side]}: ${vt.nohotel}`);
+    if (!f.date.value) need.push(t.date); if (!f.time.value) need.push(t.time); if (s.trip === 'round_trip') { if (!f.rdate.value) need.push(t.rdate); if (!f.rtime.value) need.push(t.rtime); }
+    if (zones.from.value === 'airport' && !f.flight.value) need.push(t.flight); if (!f.name.value.trim()) need.push(t.name); if (!f.phone.value.trim()) need.push(t.phone); if (role === 'customer' && !f.email.value.trim()) need.push(t.email);
+    return [got, need];
+  };
+  const segTrip = seg('trip', [['one_way', t.oneway], ['round_trip', t.round]]), segTier = seg('tier', [['economy', t.economy], ['premium', t.premium], ['vip', t.vip]]);
   const form = h('form', { novalidate: true, onsubmit: async e => {
     e.preventDefault(); if (send.disabled) return;
     msg.replaceChildren(); send.disabled = true; send.textContent = t.sending;
@@ -124,13 +141,13 @@ function bookingForm({ meta, lang, role, path, onDone, preset }) {
       const r = await api('POST', path, d); s.idem = uuid(); onDone(r, d);
     } catch (x) { msg.replaceChildren(h('div', { class: 'msg' }, errText(x, lang))); const el = x.code === 'from_place_required' ? texts.from : x.code === 'to_place_required' ? texts.to : FOC[x.code]; if (el) el.focus(); else msg.scrollIntoView({ block: 'center' }); } finally { send.disabled = false; send.textContent = t.send; }
   } },
-    seg('trip', [['one_way', t.oneway], ['round_trip', t.round]]),
+    typeof voiceBox === 'function' ? voiceBox({ lang, meta, role, apply: applyVoice }) : null, segTrip,
     placeBox('from'), field('from_zone', t.area, zones.from),
     h('div', { class: 'acts' }, h('button', { type: 'button', onclick: () => { [texts.from.value, texts.to.value] = [texts.to.value, texts.from.value]; [zones.from.value, zones.to.value] = [zones.to.value, zones.from.value]; refresh(); } }, t.swap)),
     placeBox('to'), field('to_zone', t.area, zones.to),
     h('div', { class: 'row' }, field('pdate', t.date, f.date), field('ptime', t.time, f.time)), h('p', { class: 'mute small' }, t.hawaii),
     fl, ret,
-    h('div', { class: 'lab' }, t.service), seg('tier', [['economy', t.economy], ['premium', t.premium], ['vip', t.vip]]),
+    h('div', { class: 'lab' }, t.service), segTier,
     h('div', { class: 'row3' }, field('passengers', t.pax, f.passengers), field('bags', t.bags, f.bags), field('vehicles', t.cars, f.vehicles)),
     h('div', { class: 'row' }, field('infant', `${t.infant} (${money(meta.settings.infant_cents)})`, f.infant), field('booster', `${t.booster} (${money(meta.settings.booster_cents)})`, f.booster)),
     field('name', t.name, f.name), h('div', { class: 'row' }, field('cc', t.cc, f.cc), field('phone', t.phone, f.phone)),
@@ -166,7 +183,7 @@ const alarm = (() => {
   for (let i = 0, ph = 0; i < n; i++) { const t = i / rate, on = t < 1.2, f = Math.floor(t / 0.15) % 2 ? 2600 : 1900; ph += f / rate; buf.setInt16(44 + i * 2, on ? (ph % 1 < 0.5 ? 31000 : -31000) : 0, true); }
   const el = new Audio(URL.createObjectURL(new Blob([buf.buffer], { type: 'audio/wav' }))); el.loop = true; el.volume = 1;
   let box = null, stopAt = 0, unlocked = false;
-  const unlock = () => { if (unlocked || box) return; el.muted = true; el.play().then(() => { if (!box) { el.pause(); el.currentTime = 0; } el.muted = false; unlocked = true; }).catch(() => { el.muted = false; }); };
+  const unlock = e => { if (unlocked || box || location.pathname === '/' || (e.target.closest && e.target.closest('[data-mic]'))) return; el.muted = true; el.play().then(() => { if (!box) { el.pause(); el.currentTime = 0; } el.muted = false; unlocked = true; }).catch(() => { el.muted = false; }); };
   addEventListener('click', unlock); addEventListener('touchend', unlock);
   const stop = () => { el.pause(); el.currentTime = 0; clearTimeout(stopAt); if (navigator.vibrate) navigator.vibrate(0); if (box) { box.close(); box.remove(); box = null; } };
   const ring = (title, ok, hint, then) => {
