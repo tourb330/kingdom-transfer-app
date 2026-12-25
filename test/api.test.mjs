@@ -1,7 +1,7 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { quote, validDate, hawaiiNowMin, toMin } from '../src/rules.js'; import { allowedEndpoint, vapidHeader } from '../src/push.js'; import { readFileSync } from 'fs'; import { createPublicKey, verify } from 'crypto';
 const B = process.env.BASE || 'http://localhost:8787';
-const jar = { admin: '', d1: '', d2: '' };
+const jar = { admin: '', d1: '', d2: '', d9: '' };
 async function call(m, p, body, who, h = {}) {
   const r = await fetch(B + p, { method: m, headers: { ...(m === 'GET' ? {} : { 'content-type': 'application/json', origin: B }), ...(who && jar[who] ? { cookie: jar[who] } : {}), ...h }, body: m === 'GET' ? undefined : JSON.stringify(body ?? {}) });
   const sc = r.headers.get('set-cookie'); if (sc && who) jar[who] = sc.split(';')[0];
@@ -108,6 +108,27 @@ test('office guards', async () => {
   assert.equal((await patch(c.d.code, { price: -5 })).d.error, 'invalid_price'); assert.equal((await patch(c.d.code, { status: 'hacked' })).d.error, 'invalid_status');
   assert.equal((await call('PATCH', '/api/admin/drivers/' + D1.id, { active: false }, 'admin')).d.error, 'driver_has_jobs');
 });
+test('delete, restore, erase', async () => {
+  const a = await pub({ from_zone: 'waikiki', from_text: 'a', to_zone: 'ko_olina', to_text: 'b', trip: 'round_trip', pickup_date: day(50), return_date: day(52), return_time: '10:00' }), c = a.d.code;
+  await patch(c, { driver_id: D1.id }); const b = await find(c), op = (x, w = 'admin') => call('POST', `/api/admin/bookings/${b.id}/${x}`, {}, w);
+  assert.equal((await op('delete', 'd1')).s, 401); assert.equal((await op('restore')).s, 409); assert.equal((await op('erase')).s, 409);
+  const w0 = (await adm()).waiting; assert.equal((await op('delete')).s, 200); assert.equal((await op('delete')).s, 409); assert.equal((await adm()).waiting, w0 - 1);
+  assert.equal(await find(c), undefined); assert.equal(await find(c + '-R'), undefined); assert.equal((await call('POST', '/api/lookup', { code: c, last4: '0123' }, null, { 'cf-connecting-ip': '9.9.9.9' })).s, 404);
+  assert.ok(!(await call('GET', '/api/driver/jobs', null, 'd1')).d.jobs.some(j => j.code === c)); assert.equal((await call('POST', '/api/driver/jobs/' + b.id, { action: 'accept' }, 'd1')).s, 404);
+  assert.equal((await call('PATCH', '/api/admin/bookings/' + b.id, { version: b.version + 1, price: 1 }, 'admin')).s, 404);
+  const tr = async () => (await call('GET', '/api/admin/bookings?from=2020-01-01&to=2099-12-31&trash=1', null, 'admin')).d.bookings; assert.equal((await tr()).length, 2);
+  assert.equal((await op('restore')).s, 200); const x = await find(c); assert.equal(x.status, 'pending'); assert.equal(x.driver_id, null); assert.ok(await find(c + '-R'));
+  await op('delete'); assert.equal((await op('erase')).s, 200); assert.equal((await tr()).length, 0); assert.equal((await op('restore')).s, 409);
+  const n1 = await pub({ pickup_date: day(60) }); assert.ok((await find(n1.d.code)).id > b.id);
+});
+test('delete a driver', async () => {
+  const mk = () => call('POST', '/api/admin/drivers', { number: 'CB-0099', name: 'Gone', phone: '+18085550009' }, 'admin'); const d = (await mk()).d; await call('POST', '/api/login', { number: 'CB-0099', pin: d.pin }, 'd9');
+  const b = await pub({ pickup_date: day(70) }); await patch(b.d.code, { driver_id: d.id }); assert.equal((await call('POST', `/api/admin/drivers/${d.id}/delete`, {}, 'admin')).d.error, 'driver_has_jobs');
+  await patch(b.d.code, { status: 'completed' }); assert.equal((await call('POST', `/api/admin/drivers/${d.id}/delete`, {}, 'admin')).s, 200);
+  assert.equal((await call('GET', '/api/driver/me', null, 'd9')).s, 401); assert.equal((await call('POST', '/api/login', { number: 'CB-0099', pin: d.pin })).s, 401); assert.equal((await call('POST', '/api/login', { number: `CB-0099~${d.id}`, pin: d.pin })).s, 401);
+  const x = await find(b.d.code); assert.equal(x.driver_number, 'CB-0099'); assert.equal(x.driver_phone, ''); assert.equal((await mk()).s, 201);
+  assert.equal((await patch(b.d.code, { status: 'confirmed' })).s, 200);
+});
 test('csv is safe', async () => { await call('POST', '/api/admin/bookings', bk({ name: '=HYPERLINK("x")' }), 'admin'); const c = (await call('GET', `/api/admin/export.csv?from=${day(-3)}&to=${day(60)}`, null, 'admin')).d; assert.ok(c.includes(`"'=HYPERLINK(""x"")"`)); assert.ok(c.includes(`"'+1808`)); });
 test('fares and settings', async () => {
   const p = v => call('PUT', '/api/admin/fares', { a: 'waikiki', b: 'haleiwa_town', service: 'economy_one_way', price: v }, 'admin'); assert.equal((await p(140)).s, 200);
@@ -127,4 +148,4 @@ test('PIN reset ends sessions; lockout; rate limits', async () => {
   const old = jar.d2; await call('POST', '/api/logout', { role: 'driver' }, 'd2'); assert.equal((await call('GET', '/api/driver/me', null, null, { cookie: old })).s, 401);
   for (let i = 0; i < 25; i++) s = (await call('POST', '/api/lookup', { code: 'KTAAAAAA', last4: '1111' })).s; assert.equal(s, 429);
 });
-test('pages and headers', async () => { for (const p of ['/', '/driver', '/admin', '/app.css', '/common.js', '/sw.js', '/icon-512.png', '/driver-192.png', '/admin-512.png', '/admin.webmanifest', '/driver.webmanifest']) { const r = await fetch(B + p); assert.equal(r.status, 200, p); assert.match(r.headers.get('content-security-policy'), /script-src 'self'/); } assert.equal((await fetch(B + '/constructor')).status, 404); });
+test('pages and headers', async () => { for (const p of ['/', '/driver', '/admin', '/app.css', '/common.js', '/sw.js', '/icon-512.png', '/logo.webp', '/driver-192.png', '/admin-512.png', '/admin.webmanifest', '/driver.webmanifest']) { const r = await fetch(B + p); assert.equal(r.status, 200, p); assert.match(r.headers.get('content-security-policy'), /script-src 'self'/); } assert.equal((await fetch(B + '/constructor')).status, 404); });

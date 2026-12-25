@@ -140,6 +140,7 @@ function bookingForm({ meta, lang, role, path, onDone, preset }) {
   refresh();
   return form;
 }
+const logo = label => h('div', { class: 'brand' }, h('img', { src: '/logo.webp', alt: 'Kingdom Transfer Honolulu', width: 640, height: 168 }), label ? h('span', { class: 'tagl' }, label) : null);
 // Ways into the other two screens, shown at the bottom of every page.
 function appLinks(here) {
   return h('nav', { class: 'acts', 'aria-label': 'Apps' }, [['/', 'Booking 예약'], ['/driver', 'Driver 드라이버'], ['/admin', 'Office 관리자']].filter(([u]) => u !== here).map(([u, l]) => h('a', { class: 'btn', href: u }, l)));
@@ -157,3 +158,25 @@ async function enablePush(role) {
 }
 async function pushSub(role) { try { const r = await navigator.serviceWorker.getRegistration('/' + role); return r ? await r.pushManager.getSubscription() : null; } catch { return null; } }
 async function logout(role) { const s = await pushSub(role); await api('POST', '/api/logout', { role, endpoint: s ? s.endpoint : undefined }); if (s) await s.unsubscribe().catch(() => { }); location.reload(); }
+
+// Loud repeating alarm while the app is open. It rings until someone taps the button (2 minutes at most).
+const alarm = (() => {
+  const rate = 22050, n = Math.floor(rate * 1.6), buf = new DataView(new ArrayBuffer(44 + n * 2)), w = (o, s) => [...s].forEach((c, i) => buf.setUint8(o + i, c.charCodeAt(0)));
+  w(0, 'RIFF'); buf.setUint32(4, 36 + n * 2, true); w(8, 'WAVEfmt '); buf.setUint32(16, 16, true); buf.setUint16(20, 1, true); buf.setUint16(22, 1, true); buf.setUint32(24, rate, true); buf.setUint32(28, rate * 2, true); buf.setUint16(32, 2, true); buf.setUint16(34, 16, true); w(36, 'data'); buf.setUint32(40, n * 2, true);
+  for (let i = 0, ph = 0; i < n; i++) { const t = i / rate, on = t < 1.2, f = Math.floor(t / 0.15) % 2 ? 2600 : 1900; ph += f / rate; buf.setInt16(44 + i * 2, on ? (ph % 1 < 0.5 ? 31000 : -31000) : 0, true); }
+  const el = new Audio(URL.createObjectURL(new Blob([buf.buffer], { type: 'audio/wav' }))); el.loop = true; el.volume = 1;
+  let box = null, stopAt = 0, unlocked = false;
+  const unlock = () => { if (unlocked || box) return; el.muted = true; el.play().then(() => { if (!box) { el.pause(); el.currentTime = 0; } el.muted = false; unlocked = true; }).catch(() => { el.muted = false; }); };
+  addEventListener('click', unlock); addEventListener('touchend', unlock);
+  const stop = () => { el.pause(); el.currentTime = 0; clearTimeout(stopAt); if (navigator.vibrate) navigator.vibrate(0); if (box) { box.close(); box.remove(); box = null; } };
+  const ring = (title, ok, hint, then) => {
+    stop(); const note = h('p', { class: 'small' });
+    box = h('dialog', { class: 'ring', role: 'alertdialog', 'aria-label': title }, h('h1', {}, title), note, h('button', { class: 'primary big', onclick: () => { stop(); if (then) then(); } }, ok));
+    box.addEventListener('cancel', e => { e.preventDefault(); stop(); });
+    document.body.append(box); box.showModal(); el.muted = false;
+    el.play().catch(() => { note.textContent = hint; const again = () => { if (box) el.play().catch(() => { }); }; box.addEventListener('pointerup', e => { if (e.target.tagName !== 'BUTTON') again(); }); });
+    if (navigator.vibrate) navigator.vibrate(Array.from({ length: 40 }, (_, i) => i % 2 ? 250 : 700));
+    stopAt = setTimeout(() => { el.pause(); if (navigator.vibrate) navigator.vibrate(0); }, 120000);
+  };
+  return { ring, el, get ringing() { return !!box; } };
+})();

@@ -2,7 +2,7 @@
 (async () => {
   const L = 'ko', t = T.ko, app = $('app');
   const ST = { pending: '확인 대기', confirmed: '확정', accepted: '드라이버 수락', on_the_way: '이동 중', arrived: '도착', picked_up: '탑승', completed: '완료', cancelled: '취소', no_show: '노쇼' };
-  const ACT = { created: '예약 접수', updated: '수정', accept: '드라이버 수락', decline: '드라이버 거절', on_the_way: '출발', arrived: '도착', picked_up: '탑승', completed: '완료', no_show: '노쇼 신고' };
+  const ACT = { created: '예약 접수', updated: '수정', accept: '드라이버 수락', decline: '드라이버 거절', on_the_way: '출발', arrived: '도착', picked_up: '탑승', completed: '완료', no_show: '노쇼 신고', delete: '삭제', restore: '복원' };
   const KEYS = { status: '상태', price_cents: '요금(센트)', deposit_cents: '예약금(센트)', deposit_paid: '예약금 결제', paid: '결제 완료', driver_id: '드라이버', pickup_date: '날짜', pickup_time: '시간', name: '이름', phone: '전화', from_text: '출발지', to_text: '도착지', airline: '항공사', flight: '항공편', notes: '요청', office_notes: '내부 메모' };
   const AE = { login_required: '다시 로그인해 주세요.', wrong_login: '비밀번호 또는 설정 코드가 맞지 않습니다.', password_too_short: '비밀번호는 10자 이상이어야 합니다.', already_set_up: '이미 설정이 끝났습니다. 로그인해 주세요.', price_required: '요금을 먼저 입력해야 확정하거나 배정할 수 있습니다.', invalid_price: '요금을 확인해 주세요.', driver_required: '드라이버를 먼저 배정해 주세요.', driver_not_found: '활성 상태인 드라이버를 선택해 주세요.', changed_elsewhere: '다른 곳에서 먼저 수정되었습니다. 최신 내용을 다시 열어 확인해 주세요.', driver_number_required: '드라이버 번호를 입력해 주세요.', invalid_driver_number: '드라이버 번호는 영문, 숫자, 하이픈만 쓸 수 있습니다.', driver_number_taken: '이미 있는 드라이버 번호입니다.', driver_has_jobs: '이 드라이버에게 진행 중인 예약이 있습니다. 먼저 다른 드라이버에게 넘겨 주세요.', too_many_attempts: '시도가 너무 많습니다. 15분 뒤에 다시 해 주세요.', other: '문제가 생겨 저장되지 않았습니다. 다시 시도해 주세요.' };
   const err = e => AE[e.code] || ERR.ko[e.code] || AE.other;
@@ -13,7 +13,7 @@
 
   function auth(needed) {
     const code = h('input', { autocomplete: 'off' }), pw = h('input', { type: 'password', autocomplete: needed ? 'new-password' : 'current-password' }), pw2 = h('input', { type: 'password', autocomplete: 'new-password' }), m = h('div');
-    app.replaceChildren(h('header', { class: 'top' }, h('div', { class: 'wrap' }, h('div', { class: 'brand' }, 'Kingdom 관리자'))), h('main', { class: 'wrap' }, h('h1', {}, needed ? '처음 설정' : '관리자 로그인'),
+    app.replaceChildren(h('header', { class: 'top' }, h('div', { class: 'wrap' }, logo('관리자'))), h('main', { class: 'wrap' }, h('h1', {}, needed ? '처음 설정' : '관리자 로그인'),
       h('form', { class: 'panel', onsubmit: async e => {
         e.preventDefault(); m.replaceChildren();
         if (needed && pw.value !== pw2.value) return m.replaceChildren(h('div', { class: 'msg', role: 'alert' }, '비밀번호 두 개가 서로 다릅니다.'));
@@ -22,14 +22,14 @@
   }
   async function load() {
     try {
-      const [b, d] = await Promise.all([api('GET', `/api/admin/bookings?from=${from}&to=${to}`), api('GET', '/api/admin/drivers')]);
+      const [b, d] = await Promise.all([api('GET', filter === 'trash' ? `/api/admin/bookings?from=2020-01-01&to=2099-12-31&trash=1` : `/api/admin/bookings?from=${from}&to=${to}`), api('GET', '/api/admin/drivers')]);
       data = b; drivers = d.drivers; stale = false;
     } catch (e) { if (e.status === 401) { data = null; auth(false); throw e; } stale = true; }
   }
   const go = async (a, b) => { from = a; to = b; await load(); draw(); };
   function draw() {
     const main = h('main', { class: 'wrap wide' });
-    app.replaceChildren(h('header', { class: 'top' }, h('div', { class: 'wrap wide' }, h('div', { class: 'brand' }, 'Kingdom 관리자'), h('button', { onclick: () => logout('admin') }, '로그아웃'))), main);
+    app.replaceChildren(h('header', { class: 'top' }, h('div', { class: 'wrap wide' }, logo('관리자'), h('button', { onclick: () => logout('admin') }, '로그아웃'))), main);
     main.append(h('div', { class: 'seg' }, [['list', '예약'], ['new', '예약 추가'], ['drivers', '드라이버'], ['fares', '요금'], ['set', '설정']].map(([v, l]) => h('button', { 'aria-pressed': String(tab === v), onclick: async () => { tab = v; draw(); if (v === 'list') { await load(); draw(); } } }, l))));
     if (stale) main.append(h('div', { class: 'msg' }, '연결이 없습니다. 화면이 최신이 아닐 수 있습니다.'));
     ({ list, new: add, drivers: drv, fares, set }[tab])(main);
@@ -39,14 +39,15 @@
     const today = meta.today, a = h('input', { type: 'date', value: from, onchange: e => e.target.value && go(e.target.value, e.target.value > to ? e.target.value : to) }), b = h('input', { type: 'date', value: to, onchange: e => e.target.value && go(e.target.value < from ? e.target.value : from, e.target.value) });
     const s = h('input', { type: 'search', value: q, placeholder: '이름, 전화, 예약 번호, 호텔', oninput: e => { q = e.target.value; rows(); } }), box = h('div', { class: 'grid' }), sum = h('p', { class: 'mute' });
     main.append(h('div', { class: 'seg' }, [['오늘', today, today], ['내일', addDays(today, 1), addDays(today, 1)], ['7일', today, addDays(today, 6)], ['60일', today, addDays(today, 59)]].map(([l, x, y]) => h('button', { 'aria-pressed': String(from === x && to === y), onclick: () => go(x, y) }, l))),
-      h('div', { class: 'row' }, fld('시작일', a), fld('종료일', b)), h('div', { class: 'row' }, fld('검색', s), fld('보기', h('select', { onchange: e => { filter = e.target.value; rows(); } }, [['open', '진행 중'], ['pending', '확인 대기'], ['nodriver', '미배정'], ['all', '전체']].map(([v, l]) => h('option', { value: v, selected: v === filter }, l))))));
+      h('div', { class: 'row' }, fld('시작일', a), fld('종료일', b)), h('div', { class: 'row' }, fld('검색', s), fld('보기', h('select', { onchange: async e => { const was = filter; filter = e.target.value; if (filter === 'trash' || was === 'trash') { await load(); draw(); } else rows(); } }, [['open', '진행 중'], ['pending', '확인 대기'], ['nodriver', '미배정'], ['all', '전체'], ['trash', '휴지통']].map(([v, l]) => h('option', { value: v, selected: v === filter }, l))))));
     if (!data) return;
-    if (data.waiting_elsewhere) main.append(h('div', { class: 'msg' }, `이 기간 밖에 확인 대기 예약이 ${data.waiting_elsewhere}건 있습니다. `, h('button', { onclick: () => { filter = 'pending'; go(addDays(today, -30), addDays(today, 366)); } }, '모두 보기')));
+    if (filter === 'trash') main.append(h('div', { class: 'note' }, '삭제한 예약입니다. 복원하면 드라이버 없이 "확인 대기"로 돌아옵니다.'));
+    else if (data.waiting_elsewhere) main.append(h('div', { class: 'msg' }, `이 기간 밖에 확인 대기 예약이 ${data.waiting_elsewhere}건 있습니다. `, h('button', { onclick: () => { filter = 'pending'; go(addDays(today, -30), addDays(today, 366)); } }, '모두 보기')));
     if (data.truncated) main.append(h('div', { class: 'msg' }, '예약이 500건을 넘어 일부만 표시됩니다. 기간을 줄여 주세요.'));
     main.append(sum, box, h('div', { class: 'acts' }, h('a', { class: 'btn', href: `/api/admin/export.csv?from=${from}&to=${to}` }, '엑셀용 파일 받기 (CSV)')));
     function rows() {
       const n = q.trim().toLowerCase(), done = ['completed', 'cancelled', 'no_show'];
-      const r = data.bookings.filter(x => (filter === 'all' || (filter === 'open' && !done.includes(x.status)) || (filter === 'pending' && x.status === 'pending') || (filter === 'nodriver' && !x.driver_id && !done.includes(x.status))) && (!n || [x.code, x.name, x.phone, x.from_text, x.to_text, x.driver_name, x.driver_number, x.flight].join(' ').toLowerCase().includes(n)));
+      const r = data.bookings.filter(x => (filter === 'all' || filter === 'trash' || (filter === 'open' && !done.includes(x.status)) || (filter === 'pending' && x.status === 'pending') || (filter === 'nodriver' && !x.driver_id && !done.includes(x.status))) && (!n || [x.code, x.name, x.phone, x.from_text, x.to_text, x.driver_name, x.driver_number, x.flight].join(' ').toLowerCase().includes(n)));
       sum.textContent = `${r.length}건 표시 · 확인 대기 총 ${data.waiting}건`;
       box.replaceChildren(...(r.length ? r.map(card) : [h('p', { class: 'mute' }, '이 조건에 맞는 예약이 없습니다.')]));
     }
@@ -57,7 +58,13 @@
   function card(b) {
     return h('article', { class: 'panel' }, h('div', { class: 'head' }, h('div', { class: 'when' }, showDate(b.pickup_date, L), ' ', showTime(b.pickup_time, L)), h('span', { class: 'st ' + b.status }, ST[b.status])),
       h('div', { class: 'mute small' }, `${b.code} · ${t[b.tier]} · 접수: ${src(b)}`), h('p', {}, h('strong', {}, b.name), ` · ${b.passengers}명 · 가방 ${b.bags}`), h('p', {}, b.from_text, ' → ', b.to_text),
-      h('p', {}, h('span', { class: b.price_cents === null ? 'bad' : 'gold' }, price(b)), ' · ', b.driver_id ? `${b.driver_number} ${b.driver_name}` : h('span', { class: 'bad' }, '미배정')), h('button', { onclick: () => edit(b) }, '열기'));
+      h('p', {}, h('span', { class: b.price_cents === null ? 'bad' : 'gold' }, price(b)), ' · ', b.driver_id ? `${b.driver_number} ${b.driver_name}` : h('span', { class: 'bad' }, '미배정')), filter === 'trash' ? h('div', { class: 'acts' }, h('button', { class: 'primary', onclick: () => remove(b, 'restore', `${b.code} ${b.name} 예약을 복원할까요?`) }, '복원'), h('button', { class: 'danger', onclick: () => remove(b, 'erase', `${b.code} ${b.name} 예약을 영구 삭제할까요?\n손님 정보가 지워지며 되돌릴 수 없습니다.`) }, '영구 삭제')) : h('div', { class: 'acts' }, h('button', { onclick: () => edit(b) }, '열기'), h('button', { class: 'danger', onclick: () => remove(b, 'delete', ask(b)) }, '삭제')));
+  }
+  const ask = b => `${b.code} ${b.name}\n${showDate(b.pickup_date, L)} ${showTime(b.pickup_time, L)}\n\n이 예약을 삭제할까요?${b.trip === 'round_trip' ? '\n왕복이라 가는 편과 오는 편이 함께 삭제됩니다.' : ''}${b.driver_id ? '\n배정된 드라이버의 목록에서도 사라집니다.' : ''}\n손님에게는 자동으로 알리지 않습니다. 휴지통에서 복원할 수 있습니다.`;
+  async function remove(b, op, q) {
+    if (!confirm(q)) return false;
+    try { await api('POST', `/api/admin/bookings/${b.id}/${op}`); } catch (e) { alert(err(e)); }
+    await load(); draw(); return true;
   }
   const MSG = {
     en: { c: b => `Kingdom Transfer Honolulu: your booking ${b.code} is confirmed.`, d: b => `Kingdom Transfer Honolulu: your driver for booking ${b.code} is assigned.`, w: 'Pickup', f: 'From', t: 'To', p: 'Total fare (tax included)', n: 'Driver', v: 'Vehicle', ph: 'Driver phone', r: 'Please reply "confirmed". Office: ' },
@@ -112,13 +119,13 @@
       h('div', { class: 'row' }, fld('요금 ($)', p), fld('드라이버', ds)), fld('상태', st),
       h('label', { class: 'check' }, pd, '전체 결제 완료'), h('div', { class: 'row' }, fld('예약금 ($)', dep), h('label', { class: 'check' }, dp, '예약금 받음')),
       h('details', {}, h('summary', {}, '예약 내용 수정'), h('div', { class: 'row' }, fld('날짜', inp('pickup_date', { type: 'date' })), fld('시간', inp('pickup_time', { type: 'time' }))), fld('출발지', inp('from_text')), fld('도착지', inp('to_text')), h('div', { class: 'row' }, fld('이름', inp('name')), fld('전화 (+국가번호)', inp('phone', { type: 'tel' }))), h('div', { class: 'row' }, fld('항공사', inp('airline')), fld('항공편', inp('flight'))), fld('손님 요청', notes), h('p', { class: 'mute small' }, '지역이 바뀌면 요금은 자동으로 바뀌지 않습니다. 요금도 함께 확인해 주세요.')),
-      fld('내부 메모 (손님과 드라이버에게 보이지 않음)', on), m, h('button', { class: 'primary big', onclick: () => save() }, '저장'),
+      fld('내부 메모 (손님과 드라이버에게 보이지 않음)', on), m, h('button', { class: 'primary big', onclick: () => save() }, '저장'), h('button', { class: 'danger', onclick: async () => { if (await remove(b, 'delete', ask(b))) dlg.close(); } }, '예약 삭제'),
       h('h2', {}, '손님에게 메시지'), h('div', { class: 'acts' }, h('button', { disabled: b.price_cents === null || b.status === 'pending', onclick: () => showMsg('c') }, '예약 확정'), h('button', { disabled: !b.driver_id, onclick: () => showMsg('d') }, '드라이버 안내')), msgBox,
       h('h2', {}, '변경 기록'), h('button', { onclick: async e => { try { const r = await api('GET', `/api/admin/bookings/${b.id}/events`); e.target.hidden = true; hist.replaceChildren(h('ul', { class: 'plain small' }, r.events.map(x => h('li', {}, new Intl.DateTimeFormat('ko-KR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Pacific/Honolulu' }).format(x.at), ' · ', x.actor.replace('admin', '관리자').replace('driver', '드라이버').replace('customer', '손님'), ' · ', ACT[x.action] || x.action, x.detail ? h('div', { class: 'mute' }, x.detail.split(' | ').map(d => d.replace(/^\w+/, k => KEYS[k] || k)).join(', ')) : null)))); } catch (x) { hist.replaceChildren(bad(x)); } } }, '기록 보기'), hist);
     dlg.addEventListener('close', () => dlg.remove()); document.body.append(dlg); dlg.showModal();
   }
   function add(main) {
-    main.append(h('div', { class: 'wrap' }, h('div', { class: 'panel' }, bookingForm({ meta, lang: 'ko', role: 'admin', path: '/api/admin/bookings', onDone: async (r, d) => { tab = 'list'; filter = 'open'; from = d.pickup_date; to = d.pickup_date; await load(); draw(); const b = data.bookings.find(x => x.code === r.code); if (b) edit(b); } }))));
+    main.append(h('div', { class: 'wrap' }, h('div', { class: 'panel' }, bookingForm({ meta, lang: 'ko', role: 'admin', path: '/api/admin/bookings', onDone: async (r, d) => { tab = 'list'; filter = 'open'; from = d.pickup_date; to = d.pickup_date; await load(); latest = Math.max(latest, data.latest); store.set('kt_latest', String(latest)); draw(); const b = data.bookings.find(x => x.code === r.code); if (b) edit(b); } }))));
   }
   function pinBox(num, pin) {
     const url = location.origin + '/driver', msg = `Kingdom Driver app\n${url}\nDriver number: ${num}\nPIN: ${pin}\n\nEN: Open the link, sign in, then add it to your Home Screen.\niPhone: Share > Add to Home Screen. Android: menu > Add to Home screen / Install app.\n\nJA: リンクを開いてログインし、ホーム画面に追加してください。\niPhone:共有 >「ホーム画面に追加」。Android:メニュー >「ホーム画面に追加」または「アプリをインストール」。\n\nKO: 링크를 열어 로그인한 뒤 홈 화면에 추가하세요.\niPhone: 공유 > 홈 화면에 추가. Android: 메뉴 > 홈 화면에 추가 또는 앱 설치.`;
@@ -135,7 +142,7 @@
     main.append(h('div', { class: 'grid' }, drivers.map(d => {
       const m = h('div');
       return h('article', { class: 'panel' }, h('h3', {}, `${d.number} ${d.name}`, d.active ? '' : ' (비활성)'), h('p', { class: 'mute' }, [d.phone, d.vehicle, d.plate].filter(Boolean).join(' · ') || '전화와 차량 정보 없음'), h('details', {}, h('summary', {}, '정보 수정'), drvForm(d, () => draw())),
-        h('div', { class: 'acts' }, h('button', { onclick: async () => { if (!confirm(`${d.number}의 PIN을 새로 만들까요? 기존 PIN과 로그인은 바로 끊깁니다.`)) return; try { const r = await api('POST', `/api/admin/drivers/${d.id}/pin`); m.replaceChildren(pinBox(d.number, r.pin)); } catch (e) { m.replaceChildren(bad(e)); } } }, '새 PIN'), h('button', { class: d.active ? 'danger' : '', onclick: async () => { if (d.active && !confirm(`${d.number}의 접속을 막을까요?`)) return; try { await api('PATCH', '/api/admin/drivers/' + d.id, { active: !d.active }); await load(); draw(); } catch (e) { m.replaceChildren(bad(e)); } } }, d.active ? '접속 막기' : '다시 활성화')), m);
+        h('div', { class: 'acts' }, h('button', { onclick: async () => { if (!confirm(`${d.number}의 PIN을 새로 만들까요? 기존 PIN과 로그인은 바로 끊깁니다.`)) return; try { const r = await api('POST', `/api/admin/drivers/${d.id}/pin`); m.replaceChildren(pinBox(d.number, r.pin)); } catch (e) { m.replaceChildren(bad(e)); } } }, '새 PIN'), h('button', { class: d.active ? 'danger' : '', onclick: async () => { if (d.active && !confirm(`${d.number}의 접속을 막을까요?`)) return; try { await api('PATCH', '/api/admin/drivers/' + d.id, { active: !d.active }); await load(); draw(); } catch (e) { m.replaceChildren(bad(e)); } } }, d.active ? '접속 막기' : '다시 활성화'), h('button', { class: 'danger', onclick: async () => { if (!confirm(`${d.number} ${d.name} 드라이버를 삭제할까요?\n로그인, 전화, 차량 정보가 지워지며 되돌릴 수 없습니다.\n지난 예약에는 이름만 남습니다.`)) return; try { await api('POST', `/api/admin/drivers/${d.id}/delete`); await load(); draw(); } catch (e) { m.replaceChildren(bad(e)); } } }, '삭제')), m);
     })));
   }
   const SV = [['economy_one_way', '이코노미 편도'], ['economy_round_trip', '이코노미 왕복 총액'], ['premium_one_way', '프리미엄 편도'], ['premium_round_trip', '프리미엄 왕복 총액'], ['vip_one_way', 'VIP 편도'], ['vip_round_trip', 'VIP 왕복 총액']], svn = Object.fromEntries(SV);
@@ -176,20 +183,27 @@
   }
   function set(main) {
     const s = meta.settings, lh = h('input', { type: 'number', min: 0, max: 72, value: s.lead_hours }), bf = h('input', { type: 'time', value: s.block_from }), bt = h('input', { type: 'time', value: s.block_to }), m = h('div'), c = h('input', { type: 'password', autocomplete: 'current-password' }), n = h('input', { type: 'password', autocomplete: 'new-password' }), m2 = h('div'), fee = k => h('input', { type: 'number', inputmode: 'decimal', min: 0, step: '0.01', value: s[k + '_cents'] / 100 }), fi = fee('infant'), fb = fee('booster'), fl = fee('late'), lm = h('p', { class: 'small', role: 'status' }), pm = h('p', { role: 'status' });
-    main.append(h('div', { class: 'wrap' }, h('div', { class: 'panel' }, h('h3', {}, '새 예약 알림'), h('p', { class: 'mute' }, '이 휴대폰으로 새 예약과 드라이버 응답 알림을 받습니다.'), h('button', { onclick: async () => { try { pm.textContent = { on: '알림이 켜졌습니다.', denied: '알림이 차단되어 있습니다. 휴대폰 설정에서 허용해 주세요.', unsupported: '먼저 앱을 설치해야 합니다. iPhone: 공유 → 홈 화면에 추가 → 홈 화면에서 열기.' }[await enablePush('admin')]; } catch (e) { pm.textContent = err(e); } } }, '알림 켜기'), pm),
+    main.append(h('div', { class: 'wrap' }, h('div', { class: 'panel' }, h('h3', {}, '새 예약 알림'), h('p', { class: 'mute' }, '이 휴대폰으로 새 예약과 드라이버 응답 알림을 받습니다.'), h('button', { onclick: async () => { try { pm.textContent = { on: '알림이 켜졌습니다.', denied: '알림이 차단되어 있습니다. 휴대폰 설정에서 허용해 주세요.', unsupported: '먼저 앱을 설치해야 합니다. iPhone: 공유 → 홈 화면에 추가 → 홈 화면에서 열기.' }[await enablePush('admin')]; } catch (e) { pm.textContent = err(e); } } }, '알림 켜기'), ' ', h('button', { onclick: () => ring() }, '소리 시험'), pm, h('p', { class: 'mute small' }, '앱이 열려 있으면 "확인"을 누를 때까지 큰 소리가 납니다. 앱이 닫혀 있거나 화면이 꺼져 있으면 휴대폰의 일반 알림 소리로 울리니, 휴대폰 알림 음량을 크게 해 두세요.')),
       h('div', { class: 'panel' }, h('h3', {}, '앱 주소'), h('p', { class: 'mute' }, '필요할 때 복사해서 보내세요.'), [['손님 예약', '/'], ['드라이버 앱', '/driver'], ['관리자 앱', '/admin']].map(([l, u]) => h('div', { class: 'note' }, h('strong', {}, l), h('div', { class: 'small url' }, location.origin + u), h('div', { class: 'acts' }, h('a', { class: 'btn', href: u }, '열기'), h('button', { onclick: async () => { try { await navigator.clipboard.writeText(location.origin + u); lm.textContent = `${l} 주소를 복사했습니다.`; } catch { lm.textContent = '주소를 길게 눌러 복사해 주세요.'; } } }, '주소 복사')))), lm),
       h('form', { class: 'panel', onsubmit: async e => { e.preventDefault(); try { await api('PUT', '/api/admin/settings', { lead_hours: Number(lh.value), block_from: bf.value, block_to: bt.value, infant: Number(fi.value), booster: Number(fb.value), late: Number(fl.value) }); meta = await api('GET', '/api/meta'); m.replaceChildren(h('div', { class: 'msg good', role: 'status' }, '저장했습니다.')); } catch (x) { m.replaceChildren(bad(x)); } } }, h('h3', {}, '온라인 예약과 추가 요금'), fld('픽업 몇 시간 전에 마감', lh), h('p', { class: 'mute' }, '새벽처럼 온라인 예약을 받지 않는 시간대입니다.'), h('div', { class: 'row' }, fld('마감 시작', bf), fld('마감 끝', bt)), h('h3', { class: 'gap' }, '추가 요금'), h('div', { class: 'row' }, fld('유아 카시트 1개 ($)', fi), fld('부스터 1개 ($)', fb)), fld('심야 11시~새벽 4시 ($)', fl), m, h('button', { class: 'primary big' }, '저장')),
       h('form', { class: 'panel', onsubmit: async e => { e.preventDefault(); try { await api('POST', '/api/admin/password', { current: c.value, password: n.value }); c.value = n.value = ''; m2.replaceChildren(h('div', { class: 'msg good', role: 'status' }, '비밀번호를 바꿨습니다. 다른 기기의 관리자 로그인은 끊겼습니다.')); } catch (x) { m2.replaceChildren(bad(x)); } } }, h('h3', {}, '관리자 비밀번호 변경'), fld('현재 비밀번호', c), fld('새 비밀번호 (10자 이상)', n), m2, h('button', { class: 'big' }, '변경'))));
   }
-  function beep() { try { const c = new AudioContext(), o = c.createOscillator(), g = c.createGain(); o.connect(g).connect(c.destination); g.gain.value = .15; o.frequency.value = 880; o.start(); o.stop(c.currentTime + .35); } catch { } }
+  const ring = (then) => alarm.ring('새 예약이 들어왔습니다', then ? '소리 끄고 예약 보기' : '소리 끄기', '화면을 누르면 소리가 납니다.', then);
+  function check() {
+    // Never take the office away from an open booking, a half-filled form or a PIN that is shown only once.
+    const busy = document.querySelector('dialog[open]:not(.ring), .msg.good .code') || tab === 'new';
+    if (data.latest > latest) ring(busy ? null : () => { tab = 'list'; filter = 'pending'; go(addDays(meta.today, -30), addDays(meta.today, 366)); });
+    latest = Math.max(latest, data.latest); store.set('kt_latest', String(latest));
+  }
   const tick = async () => {
     if (!data || document.hidden) return; const old = JSON.stringify([data, stale]);
     try { await load(); } catch { return; }
-    if (data.latest > latest) beep(); latest = Math.max(latest, data.latest);
+    if (!stale) check();
     document.title = (data.waiting ? `(${data.waiting}) ` : '') + 'Kingdom 관리자';
     if (tab === 'list' && !document.querySelector('dialog') && !['INPUT', 'SELECT'].includes(document.activeElement.tagName) && old !== JSON.stringify([data, stale])) draw();
   };
-  setInterval(tick, 20000); document.addEventListener('visibilitychange', tick);
-  async function start() { meta = await api('GET', '/api/meta'); from = from || meta.today; to = to || addDays(meta.today, 6); await load(); if (!data) throw { code: 'offline' }; latest = data.latest; draw(); }
+  if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', tick);
+  setInterval(tick, 15000); document.addEventListener('visibilitychange', tick);
+  async function start() { meta = await api('GET', '/api/meta'); from = from || meta.today; to = to || addDays(meta.today, 6); await load(); if (!data) throw { code: 'offline' }; draw(); const seen = store.get('kt_latest'); latest = seen === null ? data.latest : Number(seen); check(); }
   try { const s = await api('GET', '/api/setup'); if (s.needed) auth(true); else { try { await start(); } catch (e) { if (e.status !== 401) throw e; } } } catch (e) { app.replaceChildren(h('main', { class: 'wrap' }, bad(e))); }
 })();

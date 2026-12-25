@@ -12,6 +12,7 @@ import adminJs from '../web/admin.js?raw';
 import swJs from '../web/sw.js?raw';
 import icon192 from '../web/icon-192.png';
 import icon512 from '../web/icon-512.png';
+import logo from '../web/logo.webp';
 import driver192 from '../web/driver-192.png';
 import driver512 from '../web/driver-512.png';
 import admin192 from '../web/admin-192.png';
@@ -42,7 +43,7 @@ function same(a, b) { if (a.length !== b.length) return false; let d = 0; for (l
 const SEC = {
   'x-content-type-options': 'nosniff', 'referrer-policy': 'same-origin', 'x-frame-options': 'DENY',
   'strict-transport-security': 'max-age=31536000',
-  'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+  'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; media-src blob:; manifest-src 'self'; worker-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
 };
 const json = (o, status = 200, h = {}) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...SEC, ...h } });
 const file = (body, type, cache = 'no-cache') => new Response(body, { headers: { 'content-type': type, 'cache-control': cache, ...SEC } });
@@ -186,11 +187,11 @@ async function createBooking(req, env, ctx, o, who) {
 }
 
 async function busy(env, driverId, min, exceptId) {
-  return (await env.DB.prepare(`SELECT code,pickup_date,pickup_time,name FROM bookings WHERE driver_id=? AND id<>? AND status IN (${OPEN.map(() => '?').join(',')}) AND pickup_min BETWEEN ? AND ?`).bind(driverId, exceptId, ...OPEN, min - 89, min + 89).all()).results;
+  return (await env.DB.prepare(`SELECT code,pickup_date,pickup_time,name FROM bookings WHERE deleted=0 AND driver_id=? AND id<>? AND status IN (${OPEN.map(() => '?').join(',')}) AND pickup_min BETWEEN ? AND ?`).bind(driverId, exceptId, ...OPEN, min - 89, min + 89).all()).results;
 }
 
 async function patchBooking(env, ctx, id, o, who) {
-  const b = await env.DB.prepare('SELECT * FROM bookings WHERE id=?').bind(id).first();
+  const b = await env.DB.prepare('SELECT * FROM bookings WHERE id=? AND deleted=0').bind(id).first();
   if (!b) throw new Bad('not_found', 404);
   if (o.version !== b.version) throw new Bad('changed_elsewhere', 409);
   const n = { ...b };
@@ -222,7 +223,7 @@ async function patchBooking(env, ctx, id, o, who) {
   const diff = keys.filter(k => n[k] !== b[k]);
   if (!diff.length) return json({ ok: true, version: b.version });
   const detail = diff.filter(k => k !== 'pickup_min' && k !== 'price_reason').map(k => `${k}: ${b[k] ?? '-'} → ${n[k] ?? '-'}`).join(' | ').slice(0, 1500);
-  const r = await env.DB.prepare(`UPDATE bookings SET ${diff.map(k => k + '=?').join(',')},version=version+1,updated_at=? WHERE id=? AND version=?`).bind(...diff.map(k => n[k]), Date.now(), id, b.version).run();
+  const r = await env.DB.prepare(`UPDATE bookings SET ${diff.map(k => k + '=?').join(',')},version=version+1,updated_at=? WHERE id=? AND version=? AND deleted=0`).bind(...diff.map(k => n[k]), Date.now(), id, b.version).run();
   if (!r.meta.changes) throw new Bad('changed_elsewhere', 409);
   await event(env, id, who.actor, 'updated', detail).run();
   const visible = diff.some(k => !['office_notes', 'price_reason', 'pickup_min'].includes(k));
@@ -235,11 +236,11 @@ const FLOW = { accept: [['confirmed'], 'accepted'], decline: [['confirmed', 'acc
 async function driverAction(env, ctx, id, o, who) {
   const f = Object.hasOwn(FLOW, o.action) ? FLOW[o.action] : null;
   if (!f) throw new Bad('invalid_action');
-  const b = await env.DB.prepare('SELECT * FROM bookings WHERE id=? AND driver_id=?').bind(id, who.driver.id).first();
+  const b = await env.DB.prepare('SELECT * FROM bookings WHERE id=? AND driver_id=? AND deleted=0').bind(id, who.driver.id).first();
   if (!b) throw new Bad('not_found', 404);
   if (!f[0].includes(b.status)) throw new Bad('changed_elsewhere', 409);
   if (o.action === 'no_show' && hawaiiNowMin() < b.pickup_min + 10) throw new Bad('wait_10_minutes');
-  const r = await env.DB.prepare('UPDATE bookings SET status=?,driver_id=?,version=version+1,updated_at=? WHERE id=? AND version=? AND driver_id=?').bind(f[1], o.action === 'decline' ? null : who.driver.id, Date.now(), id, b.version, who.driver.id).run();
+  const r = await env.DB.prepare('UPDATE bookings SET status=?,driver_id=?,version=version+1,updated_at=? WHERE id=? AND version=? AND driver_id=? AND deleted=0').bind(f[1], o.action === 'decline' ? null : who.driver.id, Date.now(), id, b.version, who.driver.id).run();
   if (!r.meta.changes) throw new Bad('changed_elsewhere', 409);
   await event(env, id, who.actor, o.action).run();
   if (['decline', 'no_show', 'accept'].includes(o.action)) notify(env, ctx, 'admin');
@@ -281,7 +282,7 @@ async function api(req, env, ctx, url) {
   if (R === 'POST /api/lookup') {
     await limit(env, `look:${ip}`, 20, 900000);
     const code = text(o.code, 12, true).toUpperCase(), last = text(o.last4, 4, true);
-    const { results } = await env.DB.prepare(`SELECT ${PUBLIC_B},b.phone,d.name AS dn,d.phone AS dp,d.vehicle AS dv,d.plate AS dl FROM bookings b LEFT JOIN drivers d ON d.id=b.driver_id WHERE b.code=?1 OR b.parent=?1 ORDER BY b.pickup_min`).bind(code).all();
+    const { results } = await env.DB.prepare(`SELECT ${PUBLIC_B},b.phone,d.name AS dn,d.phone AS dp,d.vehicle AS dv,d.plate AS dl FROM bookings b LEFT JOIN drivers d ON d.id=b.driver_id WHERE b.deleted=0 AND (b.code=?1 OR b.parent=?1) ORDER BY b.pickup_min`).bind(code).all();
     if (!results.length || !results[0].phone.endsWith(last) || last.length !== 4) throw new Bad('not_found', 404);
     const now = hawaiiNowMin();
     return json({ bookings: results.map(({ phone, dn, dp, dv, dl, pickup_min, ...b }) => ({ ...b, driver: dn && ['confirmed', 'accepted', 'on_the_way', 'arrived', 'picked_up'].includes(b.status) && (now >= pickup_min - 60 || ['on_the_way', 'arrived'].includes(b.status)) ? { name: dn, phone: dp, vehicle: dv, plate: dl } : null })) });
@@ -334,8 +335,8 @@ async function api(req, env, ctx, url) {
     if (R === 'POST /api/driver/bookings') return createBooking(req, env, ctx, o, who);
     if (R === 'GET /api/driver/jobs') {
       const now = hawaiiNowMin(), since = now - 7 * 1440;
-      const jobs = (await env.DB.prepare(`SELECT b.id,${PUBLIC_B},b.phone,b.lang,b.airline,b.vehicles,b.passengers,b.bags,b.infant,b.booster,b.notes,b.paid,b.deposit_cents,b.deposit_paid FROM bookings b WHERE b.driver_id=? AND b.pickup_min>? AND b.status<>'pending' ORDER BY b.pickup_min LIMIT 200`).bind(who.driver.id, since).all()).results;
-      const sent = (await env.DB.prepare(`SELECT ${PUBLIC_B},b.phone,b.driver_id=?1 AS mine FROM bookings b WHERE b.created_by=?1 AND b.pickup_min>?2 ORDER BY b.pickup_min LIMIT 200`).bind(who.driver.id, since).all()).results;
+      const jobs = (await env.DB.prepare(`SELECT b.id,${PUBLIC_B},b.phone,b.lang,b.airline,b.vehicles,b.passengers,b.bags,b.infant,b.booster,b.notes,b.paid,b.deposit_cents,b.deposit_paid FROM bookings b WHERE b.deleted=0 AND b.driver_id=? AND b.pickup_min>? AND b.status<>'pending' ORDER BY b.pickup_min LIMIT 200`).bind(who.driver.id, since).all()).results;
+      const sent = (await env.DB.prepare(`SELECT ${PUBLIC_B},b.phone,b.driver_id=?1 AS mine FROM bookings b WHERE b.deleted=0 AND b.created_by=?1 AND b.pickup_min>?2 ORDER BY b.pickup_min LIMIT 200`).bind(who.driver.id, since).all()).results;
       return json({ jobs, sent, now });
     }
     const a = p.match(/^\/api\/driver\/jobs\/(\d+)$/);
@@ -347,11 +348,12 @@ async function api(req, env, ctx, url) {
     if (R === 'GET /api/admin/bookings' || R === 'GET /api/admin/export.csv') {
       const from = url.searchParams.get('from'), to = url.searchParams.get('to');
       if (!validDate(from) || !validDate(to)) throw new Bad('invalid_date');
-      const csv = p.endsWith('csv');
-      const { results } = await env.DB.prepare(`SELECT b.*,d.number AS driver_number,d.name AS driver_name,d.phone AS driver_phone,d.vehicle AS driver_vehicle,d.plate AS driver_plate,c.number AS by_number,c.name AS by_name FROM bookings b LEFT JOIN drivers d ON d.id=b.driver_id LEFT JOIN drivers c ON c.id=b.created_by WHERE b.pickup_min>=? AND b.pickup_min<? ORDER BY b.pickup_min LIMIT ${csv ? 5000 : 500}`).bind(toMin(from, '00:00'), toMin(to, '00:00') + 1440).all();
+      const csv = p.endsWith('csv'), trash = !csv && url.searchParams.get('trash') === '1';
+      const { results } = await env.DB.prepare(`SELECT b.*,d.number AS driver_number,d.name AS driver_name,d.phone AS driver_phone,d.vehicle AS driver_vehicle,d.plate AS driver_plate,c.number AS by_number,c.name AS by_name FROM bookings b LEFT JOIN drivers d ON d.id=b.driver_id LEFT JOIN drivers c ON c.id=b.created_by WHERE b.deleted=${trash ? 1 : 0} AND b.pickup_min>=? AND b.pickup_min<? ORDER BY b.pickup_min LIMIT ${csv ? 5000 : 500}`).bind(toMin(from, '00:00'), toMin(to, '00:00') + 1440).all();
+      for (const b of results) for (const k of ['driver_number', 'by_number']) if (b[k]) b[k] = b[k].replace(/~\d+$/, '');
       if (!csv) {
-        const w = await env.DB.prepare("SELECT COUNT(*) n, MAX(id) latest FROM bookings WHERE status='pending'").first();
-        const late = await env.DB.prepare("SELECT COUNT(*) n FROM bookings WHERE status='pending' AND (pickup_min<? OR pickup_min>=?)").bind(toMin(from, '00:00'), toMin(to, '00:00') + 1440).first();
+        const w = await env.DB.prepare("SELECT COUNT(*) n, MAX(id) latest FROM bookings WHERE deleted=0 AND status='pending'").first();
+        const late = await env.DB.prepare("SELECT COUNT(*) n FROM bookings WHERE deleted=0 AND status='pending' AND (pickup_min<? OR pickup_min>=?)").bind(toMin(from, '00:00'), toMin(to, '00:00') + 1440).first();
         return json({ bookings: results.map(({ idem, ...b }) => b), waiting: w.n, waiting_elsewhere: late.n, latest: w.latest || 0, truncated: results.length === 500 });
       }
       const head = ['code', 'status', 'pickup_date', 'pickup_time', 'name', 'phone', 'email', 'tier', 'trip', 'from_text', 'to_text', 'flight', 'passengers', 'bags', 'infant', 'booster', 'price', 'paid', 'deposit', 'deposit_paid', 'driver_number', 'driver_name', 'source', 'by_number', 'notes', 'office_notes'];
@@ -362,17 +364,40 @@ async function api(req, env, ctx, url) {
     let a = p.match(/^\/api\/admin\/bookings\/(\d+)(\/events)?$/);
     if (a && a[2] && m === 'GET') return json({ events: (await env.DB.prepare('SELECT at,actor,action,detail FROM events WHERE booking_id=? ORDER BY id DESC LIMIT 100').bind(Number(a[1])).all()).results });
     if (a && !a[2] && m === 'PATCH') return patchBooking(env, ctx, Number(a[1]), o, who);
-    if (R === 'GET /api/admin/drivers') return json({ drivers: (await env.DB.prepare('SELECT id,number,name,phone,vehicle,plate,active FROM drivers ORDER BY active DESC,number').all()).results });
+    a = p.match(/^\/api\/admin\/bookings\/(\d+)\/(delete|restore|erase)$/);
+    if (a && m === 'POST') {
+      const id = Number(a[1]), op = a[2];
+      const b = await env.DB.prepare('SELECT id,code,parent,driver_id FROM bookings WHERE id=? AND deleted=?').bind(id, op === 'delete' ? 0 : 1).first();
+      if (!b) throw new Bad('changed_elsewhere', 409);
+      const root = b.parent || b.code, W = `(code=?1 OR parent=?1) AND deleted=${op === 'delete' ? 0 : 1}`, t = Date.now();
+      const legs = (await env.DB.prepare(`SELECT driver_id FROM bookings WHERE ${W}`).bind(root).all()).results;
+      const st = [env.DB.prepare(`INSERT INTO events(booking_id,at,actor,action) SELECT id,?2,?3,?4 FROM bookings WHERE ${W}`).bind(root, t, who.actor, op)];
+      if (op === 'delete') st.push(env.DB.prepare(`UPDATE bookings SET deleted=1,version=version+1,updated_at=?2 WHERE ${W}`).bind(root, t));
+      // A restored booking goes back to the office without a driver, who may have taken other work since.
+      if (op === 'restore') st.push(env.DB.prepare(`UPDATE bookings SET deleted=0,version=version+1,updated_at=?2,driver_id=CASE WHEN status IN ('completed','cancelled','no_show') THEN driver_id END,status=CASE WHEN status IN ('completed','cancelled','no_show') THEN status ELSE 'pending' END WHERE ${W}`).bind(root, t));
+      if (op === 'erase') st.push(env.DB.prepare(`DELETE FROM events WHERE action='updated' AND booking_id IN (SELECT id FROM bookings WHERE ${W})`).bind(root), env.DB.prepare(`UPDATE bookings SET deleted=2,version=version+1,updated_at=?2,name='-',phone='-',email='',from_text='-',to_text='-',notes='',office_notes='',airline='',flight='' WHERE ${W}`).bind(root, t));
+      await env.DB.batch(st);
+      if (op === 'delete') for (const d of new Set(legs.map(l => l.driver_id).filter(Boolean))) notify(env, ctx, 'driver', d);
+      return json({ ok: true });
+    }
+    if (R === 'GET /api/admin/drivers') return json({ drivers: (await env.DB.prepare('SELECT id,number,name,phone,vehicle,plate,active FROM drivers WHERE deleted=0 ORDER BY active DESC,number').all()).results });
     if (R === 'POST /api/admin/drivers') {
       const d = await driverInput(env, o), pin = newPin(), salt = rnd(16);
       const r = await env.DB.prepare('INSERT INTO drivers(number,name,phone,vehicle,plate,pin_hash,salt,created_at) VALUES(?,?,?,?,?,?,?,?)').bind(d.number, d.name, d.phone, d.vehicle, d.plate, await mac(env, salt + pin), salt, Date.now()).run();
       return json({ id: r.meta.last_row_id, pin }, 201);
     }
-    a = p.match(/^\/api\/admin\/drivers\/(\d+)(\/pin)?$/);
+    a = p.match(/^\/api\/admin\/drivers\/(\d+)(\/pin|\/delete)?$/);
     if (a) {
-      const cur = await env.DB.prepare('SELECT * FROM drivers WHERE id=?').bind(Number(a[1])).first();
+      const cur = await env.DB.prepare('SELECT * FROM drivers WHERE id=? AND deleted=0').bind(Number(a[1])).first();
       if (!cur) throw new Bad('not_found', 404);
-      if (a[2] && m === 'POST') {
+      if (a[2] === '/delete' && m === 'POST') {
+        const c = await env.DB.prepare(`SELECT COUNT(*) n FROM bookings WHERE deleted=0 AND driver_id=? AND status IN (${OPEN.map(() => '?').join(',')})`).bind(cur.id, ...OPEN).first();
+        if (c.n) throw new Bad('driver_has_jobs', 409);
+        // The row stays, without contact details or a PIN, so finished bookings keep the driver's name. The number becomes free again.
+        await env.DB.batch([env.DB.prepare("UPDATE drivers SET deleted=1,active=0,number=number||'~'||id,phone='',vehicle='',plate='',pin_hash='-',salt='-' WHERE id=?").bind(cur.id), env.DB.prepare('DELETE FROM sessions WHERE driver_id=?').bind(cur.id), env.DB.prepare('DELETE FROM push_subs WHERE driver_id=?').bind(cur.id)]);
+        return json({ ok: true });
+      }
+      if (a[2] === '/pin' && m === 'POST') {
         const pin = newPin(), salt = rnd(16);
         await env.DB.batch([env.DB.prepare('UPDATE drivers SET pin_hash=?,salt=? WHERE id=?').bind(await mac(env, salt + pin), salt, cur.id), env.DB.prepare('DELETE FROM sessions WHERE driver_id=?').bind(cur.id), env.DB.prepare('DELETE FROM push_subs WHERE driver_id=?').bind(cur.id), env.DB.prepare('DELETE FROM rate WHERE k=? OR k LIKE ?').bind(`ld:${cur.number}`, `ld:${cur.number}:%`)]);
         return json({ pin });
@@ -380,7 +405,7 @@ async function api(req, env, ctx, url) {
       if (!a[2] && m === 'PATCH') {
         const d = await driverInput(env, o, cur), active = 'active' in o ? (o.active ? 1 : 0) : cur.active;
         if (cur.active && !active) {
-          const c = await env.DB.prepare(`SELECT COUNT(*) n FROM bookings WHERE driver_id=? AND status IN (${OPEN.map(() => '?').join(',')})`).bind(cur.id, ...OPEN).first();
+          const c = await env.DB.prepare(`SELECT COUNT(*) n FROM bookings WHERE deleted=0 AND driver_id=? AND status IN (${OPEN.map(() => '?').join(',')})`).bind(cur.id, ...OPEN).first();
           if (c.n) throw new Bad('driver_has_jobs', 409);
         }
         const st = [env.DB.prepare('UPDATE drivers SET number=?,name=?,phone=?,vehicle=?,plate=?,active=? WHERE id=?').bind(d.number, d.name, d.phone, d.vehicle, d.plate, active, cur.id)];
@@ -418,12 +443,13 @@ async function api(req, env, ctx, url) {
   throw new Bad('not_found', 404);
 }
 
-const manifest = (name, short, start, icon) => JSON.stringify({ name, short_name: short, id: start, start_url: start, scope: start, display: 'standalone', background_color: '#0b0b0d', theme_color: '#0b0b0d', icons: [{ src: `/${icon}-192.png`, sizes: '192x192', type: 'image/png' }, { src: `/${icon}-512.png`, sizes: '512x512', type: 'image/png', purpose: 'any' }] });
+const manifest = (name, short, start, icon) => JSON.stringify({ name, short_name: short, id: start, start_url: start, scope: start, display: 'standalone', background_color: '#0b0b0d', theme_color: '#0b0b0d', icons: [{ src: `/${icon}-192.png?v=2`, sizes: '192x192', type: 'image/png' }, { src: `/${icon}-512.png?v=2`, sizes: '512x512', type: 'image/png', purpose: 'any' }] });
 const HTML = 'text/html; charset=utf-8', JS = 'text/javascript; charset=utf-8';
 const STATIC = {
   '/': () => file(indexHtml, HTML), '/driver': () => file(driverHtml, HTML), '/admin': () => file(adminHtml, HTML),
   '/app.css': () => file(css, 'text/css; charset=utf-8'), '/common.js': () => file(commonJs, JS), '/index.js': () => file(indexJs, JS), '/driver.js': () => file(driverJs, JS), '/admin.js': () => file(adminJs, JS), '/sw.js': () => file(swJs, JS),
   '/icon-192.png': () => file(icon192, 'image/png', 'public, max-age=86400'), '/icon-512.png': () => file(icon512, 'image/png', 'public, max-age=86400'),
+  '/logo.webp': () => file(logo, 'image/webp', 'public, max-age=86400'),
   '/driver-192.png': () => file(driver192, 'image/png', 'public, max-age=86400'), '/driver-512.png': () => file(driver512, 'image/png', 'public, max-age=86400'), '/admin-192.png': () => file(admin192, 'image/png', 'public, max-age=86400'), '/admin-512.png': () => file(admin512, 'image/png', 'public, max-age=86400'),
   '/customer.webmanifest': () => file(manifest('Kingdom Transfer Honolulu', 'Kingdom', '/', 'icon'), 'application/manifest+json'),
   '/driver.webmanifest': () => file(manifest('Kingdom Driver', 'KT Driver', '/driver', 'driver'), 'application/manifest+json'),

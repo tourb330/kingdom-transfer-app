@@ -1,7 +1,7 @@
 CREATE TABLE IF NOT EXISTS drivers(
   id INTEGER PRIMARY KEY, number TEXT NOT NULL UNIQUE, name TEXT NOT NULL, phone TEXT NOT NULL DEFAULT '',
   vehicle TEXT NOT NULL DEFAULT '', plate TEXT NOT NULL DEFAULT '', pin_hash TEXT NOT NULL, salt TEXT NOT NULL,
-  active INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL);
+  active INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL, deleted INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS admin(id INTEGER PRIMARY KEY CHECK(id=1), hash TEXT NOT NULL, salt TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY, role TEXT NOT NULL, driver_id INTEGER, expires INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS bookings(
@@ -17,7 +17,7 @@ CREATE TABLE IF NOT EXISTS bookings(
   notes TEXT NOT NULL DEFAULT '', office_notes TEXT NOT NULL DEFAULT '',
   price_cents INTEGER, price_reason TEXT NOT NULL DEFAULT '',
   deposit_cents INTEGER NOT NULL DEFAULT 0, deposit_paid INTEGER NOT NULL DEFAULT 0, paid INTEGER NOT NULL DEFAULT 0,
-  driver_id INTEGER REFERENCES drivers(id), status TEXT NOT NULL DEFAULT 'pending');
+  driver_id INTEGER REFERENCES drivers(id), status TEXT NOT NULL DEFAULT 'pending', deleted INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS b_pick ON bookings(pickup_min);
 CREATE INDEX IF NOT EXISTS b_driver ON bookings(driver_id,pickup_min);
 CREATE INDEX IF NOT EXISTS b_by ON bookings(created_by,pickup_min);

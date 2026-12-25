@@ -9,6 +9,7 @@ with sync_playwright() as p:
         g.on('console',lambda m:errs.append(m.text) if m.type=='error' else None); g.on('pageerror',lambda e:errs.append('PAGE '+str(e))); g.on('dialog',lambda x:x.accept()); return g
     def wide(g,n):
         w=g.evaluate('document.documentElement.scrollWidth'); assert w<=390,(n,w); g.screenshot(path=f'/tmp/s-{n}.png',full_page=True)
+    playing=lambda g:g.evaluate('alarm.ringing && !alarm.el.paused && !alarm.el.muted && alarm.el.volume===1')
     c=ctx(); c.goto(B); c.select_option('.langs','ko'); 
     c.fill('#from_text','hnl'); c.locator('#from-list li').first.click(); print('from',c.input_value('#from_text'),c.input_value('#from_zone'))
     c.fill('#to_text','hotel renew'); c.locator('#to-list li').first.click(); assert c.input_value('#to_zone')=='waikiki'
@@ -24,14 +25,15 @@ with sync_playwright() as p:
     r=ctx(); r.goto(B+'/driver'); r.fill('#n','cb-0071'); r.fill('#p',pin); r.click('form button'); r.wait_for_selector('text=No jobs assigned')
     wide(r,'driver-empty'); r.click('text=New booking'); r.fill('#from_text','Aulani'); r.locator('#from-list li').first.click(); r.fill('#to_text','airport'); r.locator('#to-list li').first.click(); r.fill('#pdate',d(4)); r.select_option('#ptime','23:30'); r.wait_for_selector('.fare b'); assert r.inner_text('.fare b')=='$80'
     r.fill('#name','Driver Guest'); r.fill('#phone','808 555 0199'); wide(r,'driver-form'); r.click('button[type=submit]'); r.wait_for_selector('.msg.good'); wide(r,'driver-sent')
-    a.click('.seg button >> nth=0'); expect(a.locator('article')).to_have_count(2); 
-    a.locator('article',has_text='김하나').locator('button').click(); a.wait_for_selector('dialog[open]'); a.locator('dialog select').first.select_option(label='CB-0071 Test Driver'); a.click('dialog >> text="저장"'); a.wait_for_selector('dialog .st.confirmed'); a.click('dialog >> text="예약 확정"'); t=a.locator('dialog textarea').last.input_value(); print(t); a.click('dialog >> text="드라이버 안내"'); print(a.locator('dialog textarea').last.input_value())
+    a.evaluate("document.dispatchEvent(new Event('visibilitychange'))"); a.wait_for_selector('dialog.ring'); a.wait_for_timeout(300); assert playing(a); a.screenshot(path='/tmp/s-ring.png'); a.click('dialog.ring button'); assert a.inner_text('.msg.good .code')==pin; a.locator('.seg button').first.click(); a.wait_for_timeout(300); expect(a.locator('article')).to_have_count(2); assert a.evaluate('alarm.el.paused'); 
+    a.locator('article',has_text='김하나').locator('button').first.click(); a.wait_for_selector('dialog[open]'); a.locator('dialog select').first.select_option(label='CB-0071 Test Driver'); a.click('dialog >> text="저장"'); a.wait_for_selector('dialog .st.confirmed'); a.click('dialog >> text="예약 확정"'); t=a.locator('dialog textarea').last.input_value(); print(t); a.click('dialog >> text="드라이버 안내"'); print(a.locator('dialog textarea').last.input_value())
     a.locator('dialog').screenshot(path='/tmp/s-admin-edit.png'); a.click('dialog >> text="기록 보기"'); a.wait_for_selector('dialog li'); print(a.inner_text('dialog ul.plain')); a.click('dialog >> text="닫기"')
-    r.click('text=My jobs'); r.reload(); r.wait_for_selector('article'); wide(r,'driver-job')
+    r.click('text=My jobs'); r.evaluate("document.dispatchEvent(new Event('visibilitychange'))"); r.wait_for_selector('dialog.ring'); r.wait_for_timeout(300); assert playing(r); r.click('dialog.ring button'); r.reload(); r.wait_for_selector('article'); assert r.locator('dialog.ring').count()==0; wide(r,'driver-job')
     for l in ['Accept','On the way','Arrived','Guest on board','Trip completed']:
         r.click(f'article button:text-is("{l}")'); r.wait_for_timeout(500)
     assert r.locator('text=No jobs assigned').count()==1
     a.click('.seg button >> nth=0'); a.wait_for_timeout(500); a.locator('select').last.select_option('all'); assert a.locator('.st.completed').count()==1
+    a.locator('article',has_text='Driver Guest').locator('button.danger').click(); expect(a.locator('article')).to_have_count(1); a.locator('select').last.select_option('trash'); expect(a.locator('article')).to_contain_text('Driver Guest'); wide(a,'trash'); a.click('article >> text="복원"'); expect(a.locator('article')).to_have_count(0); a.locator('select').last.select_option('all'); expect(a.locator('article')).to_have_count(2)
     for k,n in [(1,'admin-new'),(3,'admin-fares'),(4,'admin-set')]:
         a.locator('.seg').first.locator('button').nth(k).click(); a.wait_for_timeout(400); wide(a,n)
     a.locator('.seg').first.locator('button').nth(3).click(); a.locator('.fline').first.wait_for(); assert a.locator('h2',has_text='정해야 할 요금 15건').count()==1
