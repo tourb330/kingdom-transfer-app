@@ -129,6 +129,13 @@ test('delete a driver', async () => {
   const x = await find(b.d.code); assert.equal(x.driver_number, 'CB-0099'); assert.equal(x.driver_phone, ''); assert.equal((await mk()).s, 201);
   assert.equal((await patch(b.d.code, { status: 'confirmed' })).s, 200);
 });
+test('voice endpoint', async () => {
+  const wav = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(900000)]).toString('base64'), v = (o, h = {}) => call('POST', '/api/transcribe', { lang: 'ko', wav, ...o }, null, h);
+  const a = await v(); assert.equal(a.s, 200, JSON.stringify(a.d)); assert.match(a.d.text, /공항에서/); assert.equal((await v({ lang: 'ja' })).d.text, ''); assert.equal((await v({ lang: 'en' })).d.error, 'voice_unavailable');
+  assert.equal((await v({ lang: 'constructor' })).s, 400); assert.equal((await v({ wav: 'AAAA' })).s, 400); assert.equal((await v({}, { origin: 'https://evil.com' })).s, 403); assert.equal((await v({ wav: 'UklGR' + 'A'.repeat(1400000) })).s, 413);
+  assert.equal((await call('POST', '/api/voice-problem', { code: 'denied', why: 'NotAllowedError', lang: 'ko', app: true })).s, 200);
+  let s; for (let i = 0; i < 32; i++) s = (await v({}, { 'cf-connecting-ip': '7.7.7.7' })).s; assert.equal(s, 429);
+});
 test('csv is safe', async () => { await call('POST', '/api/admin/bookings', bk({ name: '=HYPERLINK("x")' }), 'admin'); const c = (await call('GET', `/api/admin/export.csv?from=${day(-3)}&to=${day(60)}`, null, 'admin')).d; assert.ok(c.includes(`"'=HYPERLINK(""x"")"`)); assert.ok(c.includes(`"'+1808`)); });
 test('fares and settings', async () => {
   const p = v => call('PUT', '/api/admin/fares', { a: 'waikiki', b: 'haleiwa_town', service: 'economy_one_way', price: v }, 'admin'); assert.equal((await p(140)).s, 200);

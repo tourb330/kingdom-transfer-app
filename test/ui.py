@@ -43,13 +43,25 @@ with sync_playwright() as p:
     for l in ['en','ja','zh','es']: c.select_option('.langs',l); c.wait_for_timeout(350); wide(c,'c-'+l)
     c.select_option('.langs','ko'); c.click('text=내 예약 확인'); c.fill('#fcode',code.lower()); c.fill('#flast','5678'); c.click('form button'); c.wait_for_selector('.st.completed'); wide(c,'find')
     for l in ['ja','ko']: r.select_option('.langs',l); r.wait_for_timeout(200); wide(r,'d-'+l)
-    # Voice booking with a stand-in microphone
-    FAKE="""window.SpeechRecognition=undefined;window.webkitSpeechRecognition=class{start(){window.__lang=this.lang;const m=window.__say;setTimeout(()=>{if(m==='deny')return this.onerror({error:'not-allowed'});if(m==='silent')return this.onend();this.onresult({results:[Object.assign([{transcript:m}],{isFinal:true})]});},50)}abort(){}}"""
-    vc=b.new_context(viewport={'width':390,'height':844},device_scale_factor=2,has_touch=True,is_mobile=True); vc.add_init_script(FAKE); v=vc.new_page(); v.on('pageerror',lambda e:errs.append('PAGE '+str(e)))
-    v.goto(B); v.select_option('.langs','ko'); v.click('.voice summary'); v.evaluate("window.__say='내일 오후 2시 30분 공항에서 하얏트 리젠시까지 3명, 가방 4개, 하와이안항공 456편'"); v.click('[data-mic]'); v.wait_for_selector('.voice .msg.good')
-    assert v.evaluate('window.__lang')=='ko-KR'; assert v.input_value('#pdate')==d(1) and v.input_value('#ptime')=='14:30' and v.input_value('#passengers')=='3' and v.input_value('#bags')=='4' and v.input_value('#flight')=='HA456' and v.input_value('#to_zone')=='waikiki' and v.input_value('#to_text').startswith('Hyatt Regency')
-    expect(v.locator('.fare b')).to_have_text('$38'); assert '성함' in v.inner_text('.voice .note'); assert v.locator('.code').count()==0; wide(v,'voice'); v.locator('.voice').screenshot(path='/tmp/s-voicebox.png')
-    v.click('.voice >> text="日本語"'); v.evaluate("window.__say='deny'"); v.click('[data-mic]'); v.wait_for_selector('.voice .msg:not(.good)'); assert v.evaluate('window.__lang')=='ja-JP'
-    v.click('.voice >> text="English"'); v.evaluate("window.__say='silent'"); v.click('[data-mic]'); expect(v.locator('.voice .msg')).to_contain_text('microphone key'); v.fill('.voice textarea','round trip Aulani to the airport'); v.click('.voice >> text="Fill in the form"'); assert v.input_value('#from_zone')=='ko_olina' and v.input_value('#passengers')=='3'; assert v.locator('#rdate').is_visible()
     c.goto(B); c.select_option('.langs','zh'); wide(c,'voice-zh')
     print('console',errs)
+import glob,json,os
+# Voice booking: the browser records a spoken file through a fake microphone and really encodes and uploads it.
+def voice(f,lang,label,perm=True,init=None):
+    with sync_playwright() as p:
+        b=p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-proxy-server','--use-fake-device-for-media-stream']+(['--use-fake-ui-for-media-stream'] if perm else ['--deny-permission-prompts'])+([f'--use-file-for-fake-audio-capture={os.path.abspath(f)}%noloop'] if f else []))
+        c=b.new_context(viewport={'width':390,'height':844},device_scale_factor=2,has_touch=True,is_mobile=True); v=c.new_page(); er=[]; v.on('pageerror',lambda e:er.append(str(e)))
+        if init: v.add_init_script(init)
+        got={}
+        v.on('request',lambda r: got.update(json.loads(r.post_data)) if r.url.endswith('/api/transcribe') else None)
+        v.goto(B); v.select_option('.langs',lang if lang!='en' else 'en'); v.click('.voice summary'); v.click(f'.voice >> text="{label}"'); v.click('[data-mic]')
+        if not perm or init: v.wait_for_selector('.voice .msg'); t=v.inner_text('.voice .msg'); assert not er,er; b.close(); return t,None
+        v.wait_for_timeout(1500); assert v.locator('.voice meter').count()==1
+        v.wait_for_selector('.voice .msg',timeout=40000); t=v.inner_text('.voice .msg >> nth=0'); val={k:v.input_value('#'+k) for k in ['pdate','ptime','passengers','bags','flight','to_text']}
+        w=v.evaluate('document.documentElement.scrollWidth'); assert w<=390; v.screenshot(path=f'/tmp/s-voice-{lang}.png',full_page=True); assert not er,er; b.close(); return t,(got,val)
+import base64
+for f in sorted(glob.glob('test/audio/*.wav')):
+    n=f.split('/')[-1][:3]; l=n[:2]; t,(g,val)=voice(f,l,{'en':'English','ja':'日本語','ko':'한국어'}[l]); raw=base64.b64decode(g['wav']); print(n,g['lang'],round((len(raw)-44)/32000,1),'s |',t.replace(chr(10),' / ')[:110]); 
+    if l=='ko': assert val['ptime']=='14:30' and val['passengers']=='3' and val['flight']=='HA456',val
+print('denied:',voice(None,'ko','한국어',perm=False)[0].replace(chr(10),' / '))
+print('no api:',voice(None,'ko','한국어',init='Object.defineProperty(navigator,"mediaDevices",{value:undefined})')[0].replace(chr(10),' / '))
