@@ -178,7 +178,7 @@ function bookingForm({ meta, lang, role, path, onDone, preset }) {
 const logo = label => h('div', { class: 'brand' }, h('img', { src: '/logo.webp', alt: 'Kingdom Transfer Honolulu', width: 640, height: 168 }), label ? h('span', { class: 'tagl' }, label) : null);
 // Ways into the other two screens, shown at the bottom of every page.
 function appLinks(here) {
-  return h('nav', { class: 'acts', 'aria-label': 'Apps' }, [['/', 'Booking 예약'], ['/driver', 'Driver 드라이버'], ['/admin', 'Office 관리자']].filter(([u]) => u !== here).map(([u, l]) => h('a', { class: 'btn', href: u }, l)));
+  return h('nav', { class: 'acts', 'aria-label': 'Apps' }, ({ ko: ['손님 예약', '드라이버', '관리자'], ja: ['お客様の予約', 'ドライバー', '管理者'], zh: ['客人预订', '司机', '管理员'], es: ['Reservas', 'Conductor', 'Oficina'] }[document.documentElement.lang] || ['Customer booking', 'Driver', 'Office']).map((l, i) => [['/', '/driver', '/admin'][i], l]).filter(([u]) => u !== here).map(([u, l]) => h('a', { class: 'btn', href: u }, l)));
 }
 async function enablePush(role) {
   if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return 'unsupported';

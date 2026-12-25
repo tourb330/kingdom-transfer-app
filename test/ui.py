@@ -39,20 +39,24 @@ with sync_playwright() as p:
     a.locator('.seg').first.locator('button').nth(3).click(); a.locator('.fline').first.wait_for(); assert a.locator('h2',has_text='정해야 할 요금 15건').count()==1
     a.locator('.panel',has_text='아이에아').locator('button',has_text='$45').click(); expect(a.locator('.msg.good')).to_contain_text('$45'); assert a.locator('h2',has_text='14건').count()==1
     a.locator('.fline',has_text='와이키키').click(); i=a.locator('form input').first; assert i.input_value()=='35'; i.fill('38'); a.click('text="요금 저장"'); expect(a.locator('.msg.good')).to_contain_text('$38'); wide(a,'fare-edit')
+    import subprocess,json as J
+    DD=J.loads(subprocess.run(['node','-e','const s=require("fs").readFileSync("web/admin.js","utf8");const g=n=>{const a=s.indexOf("const "+n+" = ")+11;return new Function("return "+s.slice(a,s.indexOf("\\n  };",a)+4))()};process.stdout.write(JSON.stringify({en:g("EN"),ja:g("JA")}))'],capture_output=True,text=True).stdout)
+    X=lambda k:DD[LK][k]
     # English office: no Korean may be left except names, the language button and the bilingual app links
     def english(n):
-        a.wait_for_timeout(350); t=a.evaluate("""()=>{const c=document.body.cloneNode(true);c.querySelectorAll('nav,.lg,pre,script,.voice .seg').forEach(x=>x.remove());let t=c.textContent;document.querySelectorAll('input,textarea,[aria-label]').forEach(x=>{t+='\\n'+(x.placeholder||'')+'\\n'+(x.getAttribute('aria-label')||'')});return t}""")
-        left=[x for x in re.findall(r'[^\n]{0,20}[가-힣]+[^\n]{0,20}',t.replace('김하나','').replace('한국어','').replace('한국 Korea',''))]; assert not left,(n,left[:5]); wide(a,'en-'+n)
-    asked=[]; a.on('dialog',lambda x:asked.append(x.message))
-    a.locator('.lg button',has_text='English').click(); a.wait_for_selector('article, .mute'); assert a.title().endswith('Kingdom Office')
-    for k,n in enumerate(['list','new','drivers','fares','set']): a.locator('.seg').first.locator('button').nth(k).click(); english(n)
-    a.locator('.fline').first.click() if a.locator('.fline').count() else None
-    a.locator('.seg').first.locator('button').nth(3).click(); a.locator('.fline').first.click(); english('fare'); 
-    a.locator('.seg').first.locator('button').nth(2).click(); a.locator('details >> nth=1').evaluate('e=>e.open=true'); a.click('text="New PIN"'); a.wait_for_selector('.msg.good .code'); english('pin')
-    a.locator('.seg').first.locator('button').nth(0).click(); a.wait_for_timeout(300); a.locator('select').last.select_option('all'); a.locator('article button',has_text='Open').first.click(); a.wait_for_selector('dialog[open]'); a.evaluate("document.querySelectorAll('dialog details').forEach(d=>d.open=true)"); a.click('dialog >> text="Driver details"') if a.locator('dialog button:not([disabled])',has_text='Driver details').count() else None; a.click('dialog >> text="Show history"'); a.wait_for_selector('dialog li')
-    ht=a.inner_text('dialog'); assert not re.search('[가-힣]',re.sub('김하나|Kingdom.*?4207','',a.evaluate("(()=>{const d=document.querySelector('dialog').cloneNode(true);return d.textContent})()"))),re.findall('.{10}[가-힣]+.{10}',ht)[:4]
-    a.locator('dialog').screenshot(path='/tmp/s-en-edit.png'); a.click('dialog >> text="Close"'); a.locator('article button.danger').first.click(); a.wait_for_timeout(400); a.locator('select').last.select_option('trash'); english('trash'); a.click('article >> text="Restore"'); a.wait_for_timeout(400)
-    assert asked and not any(re.search('[가-힣]',re.sub('김하나','',m)) for m in asked),asked
+        a.wait_for_timeout(350); t=a.evaluate("""()=>{const c=document.body.cloneNode(true);c.querySelectorAll('.lg,pre,script,.voice .seg').forEach(x=>x.remove());let t=c.textContent;document.querySelectorAll('input,textarea,[aria-label]').forEach(x=>{t+='\\n'+(x.placeholder||'')+'\\n'+(x.getAttribute('aria-label')||'')});return t}""")
+        left=[x for x in re.findall(r'[^\n]{0,20}[가-힣]+[^\n]{0,20}',t.replace('김하나','').replace('한국어','').replace('한국 Korea',''))]; assert not left,(n,left[:5]); wide(a,LK+'-'+n)
+    for LK,LN in [('en','English'),('ja','日本語')]:
+      asked=[]; a.on('dialog',lambda x:asked.append(x.message))
+      a.locator('.lg button',has_text=LN).click(); a.wait_for_selector('article, .mute'); assert a.title().endswith(X('Kingdom 관리자'))
+      for k,n in enumerate(['list','new','drivers','fares','set']): a.locator('.seg').first.locator('button').nth(k).click(); english(n)
+      a.locator('.fline').first.click() if a.locator('.fline').count() else None
+      a.locator('.seg').first.locator('button').nth(3).click(); a.locator('.fline').first.click(); english('fare'); 
+      a.locator('.seg').first.locator('button').nth(2).click(); a.locator('details >> nth=1').evaluate('e=>e.open=true'); a.click(f'text="{X("새 PIN")}"'); a.wait_for_selector('.msg.good .code'); english('pin')
+      a.locator('.seg').first.locator('button').nth(0).click(); a.wait_for_timeout(300); a.locator('select').last.select_option('all'); a.locator('article button',has_text=X('열기')).first.click(); a.wait_for_selector('dialog[open]'); a.evaluate("document.querySelectorAll('dialog details').forEach(d=>d.open=true)"); a.click('dialog >> text="'+X('드라이버 안내')+'"') if a.locator('dialog button:not([disabled])',has_text=X('드라이버 안내')).count() else None; a.click('dialog >> text="'+X('기록 보기')+'"'); a.wait_for_selector('dialog li')
+      ht=a.inner_text('dialog'); assert not re.search('[가-힣]',re.sub('김하나|Kingdom.*?4207','',a.evaluate("(()=>{const d=document.querySelector('dialog').cloneNode(true);return d.textContent})()"))),re.findall('.{10}[가-힣]+.{10}',ht)[:4]
+      a.locator('dialog').screenshot(path='/tmp/s-'+LK+'-edit.png'); a.click('dialog >> text="'+X('닫기')+'"'); a.locator('article button.danger').first.click(); a.wait_for_timeout(400); a.locator('select').last.select_option('trash'); english('trash'); a.click('article >> text="'+X('복원')+'"'); a.wait_for_timeout(400)
+      assert asked and not any(re.search('[가-힣]',re.sub('김하나','',m)) for m in asked),asked
     a.locator('.lg button',has_text='한국어').click(); a.wait_for_selector('text="예약 추가"')
     c.goto(B); assert c.locator('nav a').count()==2
     for l in ['en','ja','zh','es']: c.select_option('.langs',l); c.wait_for_timeout(350); wide(c,'c-'+l)

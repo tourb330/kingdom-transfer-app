@@ -57,8 +57,8 @@ c('12月28日の午前9時に、アウラニから空港まで、大人2人、�
 // Nothing to find, and awkward input
 c('안녕하세요', {}); c('hello, how are you', {}); c('', {});
 test('odd input never throws', () => { for (const x of ['((((', '+++', '99월 99일 99시 99분', '2/30 at 25:99', '\\d+', 'from from to to', '시시시', '1'.repeat(600), '🎤🎤']) m.exports.parseSpeech(x, { today, zones, places }); });
-test('every office phrase has an English version', () => {
-  const s = readFileSync('web/admin.js', 'utf8'), at = s.indexOf('const EN = ') + 11, EN = new Function('return ' + s.slice(at, s.indexOf('\n  };', at) + 4))(), keys = [...s.matchAll(/tr\('((?:[^'\\]|\\.)*)'\)/g)].map(m => new Function(`return '${m[1]}'`)());
+for (const D of ['EN', 'JA']) test('every office phrase exists in ' + D, () => {
+  const s = readFileSync('web/admin.js', 'utf8'), at = s.indexOf(`const ${D} = `) + 11, EN = new Function('return ' + s.slice(at, s.indexOf('\n  };', at) + 4))(), keys = [...s.matchAll(/tr\('((?:[^'\\]|\\.)*)'\)/g)].map(m => new Function(`return '${m[1]}'`)());
   assert.ok(keys.length > 150); for (const k of keys) assert.ok(EN[k], k);
   for (const [k, v] of Object.entries(EN)) { assert.ok(!/[가-힣]/.test(v), v); assert.equal(k.split('{}').length, v.split('{}').length, k); }
 });
