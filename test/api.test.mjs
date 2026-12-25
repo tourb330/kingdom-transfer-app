@@ -16,7 +16,7 @@ const find = async code => (await adm()).bookings.find(b => b.code === code);
 const patch = async (code, o) => { const b = await find(code); return call('PATCH', '/api/admin/bookings/' + b.id, { version: b.version, ...o }, 'admin'); };
 
 test('rules', () => {
-  const q = o => quote({ base: 3500, clash: false, vehicles: 1, passengers: 5, bags: 5, infant: 0, booster: 0, times: ['12:00'], ...o });
+  const q = o => quote({ base: 3500, clash: false, vehicles: 1, passengers: 5, bags: 5, infant: 0, booster: 0, times: ['12:00'], fees: { infant: 1000, booster: 500, late: 1000 }, ...o });
   assert.equal(q().cents, 3500); assert.equal(q({ infant: 1, booster: 2 }).cents, 5500);
   assert.equal(q({ times: ['23:00'] }).cents, 4500); assert.equal(q({ times: ['22:59'] }).cents, 3500); assert.equal(q({ times: ['03:59'] }).cents, 4500); assert.equal(q({ times: ['04:00'] }).cents, 3500); assert.equal(q({ times: ['23:30', '02:00'] }).cents, 4500);
   assert.equal(q({ vehicles: 2, passengers: 10 }).cents, 7000); assert.equal(q({ passengers: 6 }).cents, null); assert.equal(q({ bags: 6 }).cents, null); assert.equal(q({ base: null }).cents, null); assert.equal(q({ clash: true }).cents, null);
@@ -112,8 +112,14 @@ test('csv is safe', async () => { await call('POST', '/api/admin/bookings', bk({
 test('fares and settings', async () => {
   const p = v => call('PUT', '/api/admin/fares', { a: 'waikiki', b: 'haleiwa_town', service: 'economy_one_way', price: v }, 'admin'); assert.equal((await p(140)).s, 200);
   assert.equal((await call('POST', '/api/quote', bk({ from_zone: 'haleiwa_town', from_text: 'q', to_text: 'z' }))).d.cents, 14000); assert.equal((await p(0)).d.error, 'invalid_price'); assert.equal((await p(null)).s, 200);
-  assert.equal((await call('PUT', '/api/admin/settings', { lead_hours: 3, block_from: '', block_to: '' }, 'admin')).s, 200); assert.equal((await call('GET', '/api/meta')).d.settings.lead_hours, 3);
-  await call('PUT', '/api/admin/settings', { lead_hours: 2, block_from: '01:00', block_to: '03:50' }, 'admin');
+  assert.equal((await call('PUT', '/api/admin/settings', { lead_hours: 3, block_from: '', block_to: '', infant: 12, booster: 6.5, late: 15 }, 'admin')).s, 200); assert.equal((await call('GET', '/api/meta')).d.settings.lead_hours, 3);
+  assert.equal((await call('POST', '/api/quote', bk({ infant: 1, booster: 1, pickup_time: '23:00' }))).d.cents, 3500 + 1200 + 650 + 1500);
+  assert.equal((await call('PUT', '/api/admin/settings', { lead_hours: 2, block_from: '', block_to: '', infant: -1, booster: 5, late: 10 }, 'admin')).d.error, 'invalid_price');
+  assert.equal((await call('PUT', '/api/admin/settings', { lead_hours: 2, block_from: '01:00', block_to: '03:50', infant: 10, booster: 5, late: 10 }, 'admin')).s, 200);
+  const tb = bk({ to_zone: 'north_shore', to_text: 'Turtle Bay Golf Course (Palmer Course)' }); assert.equal((await call('POST', '/api/quote', tb)).d.reason, 'check_fare');
+  const before = (await call('POST', '/api/admin/bookings', bk({ to_zone: 'north_shore', to_text: 'x' }), 'admin')).d; assert.equal(before.price_cents, 14000);
+  assert.equal((await call('PUT', '/api/admin/fares', { a: 'north_shore', b: 'airport', service: 'economy_one_way', price: 150 }, 'admin')).s, 200); assert.equal((await call('POST', '/api/quote', tb)).d.cents, 15000); assert.equal((await find(before.code)).price_cents, 14000);
+  assert.equal((await call('PUT', '/api/admin/fares', { a: 'north_shore', b: 'airport', service: 'economy_one_way', price: 1 }, 'd1')).s, 401); assert.equal((await call('GET', '/api/admin/fares', null, 'admin')).d.review.length, 15);
 });
 test('PIN reset ends sessions; lockout; rate limits', async () => {
   const r = await call('POST', `/api/admin/drivers/${D2.id}/pin`, {}, 'admin'); assert.equal((await call('GET', '/api/driver/me', null, 'd2')).s, 401); assert.equal((await call('POST', '/api/login', { number: 'CB-0002', pin: D2.pin })).s, 401); assert.equal((await call('POST', '/api/login', { number: 'CB-0002', pin: r.d.pin }, 'd2')).s, 200);
@@ -121,4 +127,4 @@ test('PIN reset ends sessions; lockout; rate limits', async () => {
   const old = jar.d2; await call('POST', '/api/logout', { role: 'driver' }, 'd2'); assert.equal((await call('GET', '/api/driver/me', null, null, { cookie: old })).s, 401);
   for (let i = 0; i < 25; i++) s = (await call('POST', '/api/lookup', { code: 'KTAAAAAA', last4: '1111' })).s; assert.equal(s, 429);
 });
-test('pages and headers', async () => { for (const p of ['/', '/driver', '/admin', '/app.css', '/common.js', '/sw.js', '/icon-512.png', '/driver.webmanifest']) { const r = await fetch(B + p); assert.equal(r.status, 200, p); assert.match(r.headers.get('content-security-policy'), /script-src 'self'/); } assert.equal((await fetch(B + '/constructor')).status, 404); });
+test('pages and headers', async () => { for (const p of ['/', '/driver', '/admin', '/app.css', '/common.js', '/sw.js', '/icon-512.png', '/driver-192.png', '/admin-512.png', '/admin.webmanifest', '/driver.webmanifest']) { const r = await fetch(B + p); assert.equal(r.status, 200, p); assert.match(r.headers.get('content-security-policy'), /script-src 'self'/); } assert.equal((await fetch(B + '/constructor')).status, 404); });

@@ -132,13 +132,17 @@ function bookingForm({ meta, lang, role, path, onDone, preset }) {
     fl, ret,
     h('div', { class: 'lab' }, t.service), seg('tier', [['economy', t.economy], ['premium', t.premium], ['vip', t.vip]]),
     h('div', { class: 'row3' }, field('passengers', t.pax, f.passengers), field('bags', t.bags, f.bags), field('vehicles', t.cars, f.vehicles)),
-    h('div', { class: 'row' }, field('infant', `${t.infant} ($10)`, f.infant), field('booster', `${t.booster} ($5)`, f.booster)),
+    h('div', { class: 'row' }, field('infant', `${t.infant} (${money(meta.settings.infant_cents)})`, f.infant), field('booster', `${t.booster} (${money(meta.settings.booster_cents)})`, f.booster)),
     field('name', t.name, f.name), h('div', { class: 'row' }, field('cc', t.cc, f.cc), field('phone', t.phone, f.phone)),
     field('email', t.email, f.email, role !== 'customer'), role === 'customer' ? null : field('clang', { en: 'Customer language', ko: '손님 언어', ja: 'お客様の言語' }[lang] || 'Customer language', clang), field('notes', t.notes, f.notes, true),
     h('div', { class: 'hp', 'aria-hidden': 'true' }, h('label', {}, 'Website', f.site)),
     fare, msg, send);
   refresh();
   return form;
+}
+// Ways into the other two screens, shown at the bottom of every page.
+function appLinks(here) {
+  return h('nav', { class: 'acts', 'aria-label': 'Apps' }, [['/', 'Booking 예약'], ['/driver', 'Driver 드라이버'], ['/admin', 'Office 관리자']].filter(([u]) => u !== here).map(([u, l]) => h('a', { class: 'btn', href: u }, l)));
 }
 async function enablePush(role) {
   if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return 'unsupported';

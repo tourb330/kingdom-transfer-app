@@ -1,5 +1,6 @@
 import zones from '../data/zones.json';
 import places from '../data/places.json';
+import review from '../data/review.json';
 import indexHtml from '../web/index.html';
 import driverHtml from '../web/driver.html';
 import adminHtml from '../web/admin.html';
@@ -11,6 +12,10 @@ import adminJs from '../web/admin.js?raw';
 import swJs from '../web/sw.js?raw';
 import icon192 from '../web/icon-192.png';
 import icon512 from '../web/icon-512.png';
+import driver192 from '../web/driver-192.png';
+import driver512 from '../web/driver-512.png';
+import admin192 from '../web/admin-192.png';
+import admin512 from '../web/admin-512.png';
 import { hawaiiNowMin, toMin, validDate, validTime, quote, SERVICES } from './rules.js';
 import { sendPush, allowedEndpoint } from './push.js';
 
@@ -19,7 +24,7 @@ const PLACE = new Map(places.map(p => [p[0].toLowerCase(), p]));
 const LANGS = ['en', 'ko', 'ja', 'zh', 'es'];
 const OPEN = ['pending', 'confirmed', 'accepted', 'on_the_way', 'arrived', 'picked_up'];
 const STATUSES = [...OPEN, 'completed', 'cancelled', 'no_show'];
-const DEFAULTS = { lead_hours: 2, block_from: '01:00', block_to: '03:50' };
+const DEFAULTS = { lead_hours: 2, block_from: '01:00', block_to: '03:50', infant_cents: 1000, booster_cents: 500, late_cents: 1000 };
 const DAY = 86400000;
 
 class Bad extends Error { constructor(code, status = 400, extra) { super(code); this.status = status; this.extra = extra; } }
@@ -63,7 +68,7 @@ const clearLimit = (env, k) => env.DB.prepare('DELETE FROM rate WHERE k=?').bind
 async function settings(env) {
   const { results } = await env.DB.prepare('SELECT k,v FROM settings').all();
   const s = { ...DEFAULTS };
-  for (const r of results) if (r.k in s) s[r.k] = r.k === 'lead_hours' ? Number(r.v) : r.v;
+  for (const r of results) if (r.k in s) s[r.k] = typeof DEFAULTS[r.k] === 'number' ? Number(r.v) : r.v;
   return s;
 }
 const cookieName = role => `__Host-kt_${role}`;
@@ -120,9 +125,11 @@ async function priceFor(env, o) {
   const pt = party(o);
   if (pt.infant + pt.booster > pt.passengers) throw new Bad('too_many_seats');
   const [a, b] = [from.zone, to.zone].sort();
-  const f = await env.DB.prepare('SELECT cents FROM fares WHERE a=? AND b=? AND service=?').bind(a, b, `${o.tier}_${o.trip}`).first();
-  const clash = from.clash.includes(to.zone) || to.clash.includes(from.zone);
-  return { from, to, pt, q: quote({ base: f ? f.cents : null, clash, ...pt, times: [o.pickup_time, ...(o.trip === 'round_trip' ? [o.return_time] : [])] }) };
+  const f = await env.DB.prepare('SELECT cents,confirmed FROM fares WHERE a=? AND b=? AND service=?').bind(a, b, `${o.tier}_${o.trip}`).first();
+  const s = await settings(env);
+  // A fare the office saved itself outranks the old per-place price list.
+  const clash = !(f && f.confirmed) && (from.clash.includes(to.zone) || to.clash.includes(from.zone));
+  return { from, to, pt, q: quote({ base: f ? f.cents : null, clash, ...pt, fees: { infant: s.infant_cents, booster: s.booster_cents, late: s.late_cents }, times: [o.pickup_time, ...(o.trip === 'round_trip' ? [o.return_time] : [])] }) };
 }
 
 async function createBooking(req, env, ctx, o, who) {
@@ -382,19 +389,20 @@ async function api(req, env, ctx, url) {
         return json({ ok: true });
       }
     }
-    if (R === 'GET /api/admin/fares') return json({ fares: (await env.DB.prepare('SELECT a,b,service,cents FROM fares ORDER BY a,b,service').all()).results });
+    if (R === 'GET /api/admin/fares') return json({ review, fares: (await env.DB.prepare('SELECT a,b,service,cents FROM fares ORDER BY a,b,service').all()).results });
     if (R === 'PUT /api/admin/fares') {
       if (!ZONE.has(o.a) || !ZONE.has(o.b) || !SERVICES.includes(o.service)) throw new Bad('invalid_request');
       const [x, y] = [o.a, o.b].sort();
       if (o.price === null) await env.DB.prepare('DELETE FROM fares WHERE a=? AND b=? AND service=?').bind(x, y, o.service).run();
-      else { const c = cents(o.price); if (c < 100) throw new Bad('invalid_price'); await env.DB.prepare('INSERT INTO fares VALUES(?,?,?,?) ON CONFLICT(a,b,service) DO UPDATE SET cents=excluded.cents').bind(x, y, o.service, c).run(); }
+      else { const c = cents(o.price); if (c < 100) throw new Bad('invalid_price'); await env.DB.prepare('INSERT INTO fares(a,b,service,cents,confirmed) VALUES(?,?,?,?,1) ON CONFLICT(a,b,service) DO UPDATE SET cents=excluded.cents,confirmed=1').bind(x, y, o.service, c).run(); }
       return json({ ok: true });
     }
     if (R === 'PUT /api/admin/settings') {
       const lh = int(o.lead_hours, 0, 72, 'invalid_request'), bf = o.block_from || '', bt = o.block_to || '';
       if ((bf || bt) && (!validTime(bf) || !validTime(bt) || bf > bt)) throw new Bad('invalid_time');
       const s = env.DB.prepare('INSERT INTO settings VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v');
-      await env.DB.batch([s.bind('lead_hours', String(lh)), s.bind('block_from', bf), s.bind('block_to', bt)]);
+      const fees = ['infant', 'booster', 'late'].map(k => s.bind(`${k}_cents`, String(cents(o[k]))));
+      await env.DB.batch([s.bind('lead_hours', String(lh)), s.bind('block_from', bf), s.bind('block_to', bt), ...fees]);
       return json({ ok: true });
     }
     if (R === 'POST /api/admin/password') {
@@ -410,15 +418,16 @@ async function api(req, env, ctx, url) {
   throw new Bad('not_found', 404);
 }
 
-const manifest = (name, short, start) => JSON.stringify({ name, short_name: short, id: start, start_url: start, scope: '/', display: 'standalone', background_color: '#0b0b0d', theme_color: '#0b0b0d', icons: [{ src: '/icon-192.png', sizes: '192x192', type: 'image/png' }, { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' }] });
+const manifest = (name, short, start, icon) => JSON.stringify({ name, short_name: short, id: start, start_url: start, scope: start, display: 'standalone', background_color: '#0b0b0d', theme_color: '#0b0b0d', icons: [{ src: `/${icon}-192.png`, sizes: '192x192', type: 'image/png' }, { src: `/${icon}-512.png`, sizes: '512x512', type: 'image/png', purpose: 'any' }] });
 const HTML = 'text/html; charset=utf-8', JS = 'text/javascript; charset=utf-8';
 const STATIC = {
   '/': () => file(indexHtml, HTML), '/driver': () => file(driverHtml, HTML), '/admin': () => file(adminHtml, HTML),
   '/app.css': () => file(css, 'text/css; charset=utf-8'), '/common.js': () => file(commonJs, JS), '/index.js': () => file(indexJs, JS), '/driver.js': () => file(driverJs, JS), '/admin.js': () => file(adminJs, JS), '/sw.js': () => file(swJs, JS),
   '/icon-192.png': () => file(icon192, 'image/png', 'public, max-age=86400'), '/icon-512.png': () => file(icon512, 'image/png', 'public, max-age=86400'),
-  '/customer.webmanifest': () => file(manifest('Kingdom Transfer Honolulu', 'Kingdom', '/'), 'application/manifest+json'),
-  '/driver.webmanifest': () => file(manifest('Kingdom Driver', 'KT Driver', '/driver'), 'application/manifest+json'),
-  '/admin.webmanifest': () => file(manifest('Kingdom Office', 'KT Office', '/admin'), 'application/manifest+json'),
+  '/driver-192.png': () => file(driver192, 'image/png', 'public, max-age=86400'), '/driver-512.png': () => file(driver512, 'image/png', 'public, max-age=86400'), '/admin-192.png': () => file(admin192, 'image/png', 'public, max-age=86400'), '/admin-512.png': () => file(admin512, 'image/png', 'public, max-age=86400'),
+  '/customer.webmanifest': () => file(manifest('Kingdom Transfer Honolulu', 'Kingdom', '/', 'icon'), 'application/manifest+json'),
+  '/driver.webmanifest': () => file(manifest('Kingdom Driver', 'KT Driver', '/driver', 'driver'), 'application/manifest+json'),
+  '/admin.webmanifest': () => file(manifest('Kingdom 관리자', 'KT 관리자', '/admin', 'admin'), 'application/manifest+json'),
 };
 export default {
   async fetch(req, env, ctx) {

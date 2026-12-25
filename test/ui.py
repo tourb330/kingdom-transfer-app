@@ -34,7 +34,10 @@ with sync_playwright() as p:
     a.click('.seg button >> nth=0'); a.wait_for_timeout(500); a.locator('select').last.select_option('all'); assert a.locator('.st.completed').count()==1
     for k,n in [(1,'admin-new'),(3,'admin-fares'),(4,'admin-set')]:
         a.locator('.seg').first.locator('button').nth(k).click(); a.wait_for_timeout(400); wide(a,n)
-    c.goto(B); 
+    a.locator('.seg').first.locator('button').nth(3).click(); a.locator('.fline').first.wait_for(); assert a.locator('h2',has_text='정해야 할 요금 15건').count()==1
+    a.locator('.panel',has_text='아이에아').locator('button',has_text='$45').click(); expect(a.locator('.msg.good')).to_contain_text('$45'); assert a.locator('h2',has_text='14건').count()==1
+    a.locator('.fline',has_text='와이키키').click(); i=a.locator('form input').first; assert i.input_value()=='35'; i.fill('38'); a.click('text="요금 저장"'); expect(a.locator('.msg.good')).to_contain_text('$38'); wide(a,'fare-edit')
+    c.goto(B); assert c.locator('nav a').count()==2
     for l in ['en','ja','zh','es']: c.select_option('.langs',l); c.wait_for_timeout(350); wide(c,'c-'+l)
     c.select_option('.langs','ko'); c.click('text=내 예약 확인'); c.fill('#fcode',code.lower()); c.fill('#flast','5678'); c.click('form button'); c.wait_for_selector('.st.completed'); wide(c,'find')
     for l in ['ja','ko']: r.select_option('.langs',l); r.wait_for_timeout(200); wide(r,'d-'+l)

@@ -6,10 +6,10 @@ export const validDate = d => { if (typeof d !== 'string' || !/^20\d\d-\d\d-\d\d
 export const toMin = (d, t) => Date.parse(`${d}T${t}:00Z`) / 60000;
 export const isLate = t => t >= '23:00' || t < '04:00';
 // Returns the fixed fare, or cents:null with the reason when the office must confirm it. Never guesses.
-export function quote({ base, clash, vehicles, passengers, bags, infant, booster, times }) {
+export function quote({ base, clash, vehicles, passengers, bags, infant, booster, times, fees }) {
   if (base === null) return { cents: null, reason: 'no_fare' };
   if (clash) return { cents: null, reason: 'check_fare' };
   if (passengers > 5 * vehicles || bags > 5 * vehicles) return { cents: null, reason: 'large_group' };
-  const seats = infant * 1000 + booster * 500, late = times.some(isLate) ? 1000 : 0;
+  const seats = infant * fees.infant + booster * fees.booster, late = times.some(isLate) ? fees.late : 0;
   return { cents: base * vehicles + seats + late, reason: '', base: base * vehicles, seats, late };
 }

@@ -18,7 +18,7 @@
         e.preventDefault(); m.replaceChildren();
         if (needed && pw.value !== pw2.value) return m.replaceChildren(h('div', { class: 'msg', role: 'alert' }, '비밀번호 두 개가 서로 다릅니다.'));
         try { await api('POST', needed ? '/api/setup' : '/api/login', needed ? { setup_code: code.value.trim(), password: pw.value } : { role: 'admin', password: pw.value }); await start(); } catch (x) { m.replaceChildren(bad(x)); }
-      } }, needed ? fld('설정 코드', code) : null, fld(needed ? '새 비밀번호 (10자 이상)' : '비밀번호', pw), needed ? fld('새 비밀번호 다시 입력', pw2) : null, m, h('button', { class: 'primary big' }, needed ? '비밀번호 저장' : '로그인'))));
+      } }, needed ? fld('설정 코드', code) : null, fld(needed ? '새 비밀번호 (10자 이상)' : '비밀번호', pw), needed ? fld('새 비밀번호 다시 입력', pw2) : null, m, h('button', { class: 'primary big' }, needed ? '비밀번호 저장' : '로그인')), h('footer', {}, appLinks('/admin'))));
   }
   async function load() {
     try {
@@ -33,6 +33,7 @@
     main.append(h('div', { class: 'seg' }, [['list', '예약'], ['new', '예약 추가'], ['drivers', '드라이버'], ['fares', '요금'], ['set', '설정']].map(([v, l]) => h('button', { 'aria-pressed': String(tab === v), onclick: async () => { tab = v; draw(); if (v === 'list') { await load(); draw(); } } }, l))));
     if (stale) main.append(h('div', { class: 'msg' }, '연결이 없습니다. 화면이 최신이 아닐 수 있습니다.'));
     ({ list, new: add, drivers: drv, fares, set }[tab])(main);
+    main.append(h('footer', {}, appLinks('/admin')));
   }
   function list(main) {
     const today = meta.today, a = h('input', { type: 'date', value: from, onchange: e => e.target.value && go(e.target.value, e.target.value > to ? e.target.value : to) }), b = h('input', { type: 'date', value: to, onchange: e => e.target.value && go(e.target.value < from ? e.target.value : from, e.target.value) });
@@ -137,24 +138,47 @@
         h('div', { class: 'acts' }, h('button', { onclick: async () => { if (!confirm(`${d.number}의 PIN을 새로 만들까요? 기존 PIN과 로그인은 바로 끊깁니다.`)) return; try { const r = await api('POST', `/api/admin/drivers/${d.id}/pin`); m.replaceChildren(pinBox(d.number, r.pin)); } catch (e) { m.replaceChildren(bad(e)); } } }, '새 PIN'), h('button', { class: d.active ? 'danger' : '', onclick: async () => { if (d.active && !confirm(`${d.number}의 접속을 막을까요?`)) return; try { await api('PATCH', '/api/admin/drivers/' + d.id, { active: !d.active }); await load(); draw(); } catch (e) { m.replaceChildren(bad(e)); } } }, d.active ? '접속 막기' : '다시 활성화')), m);
     })));
   }
+  const SV = [['economy_one_way', '이코노미 편도'], ['economy_round_trip', '이코노미 왕복 총액'], ['premium_one_way', '프리미엄 편도'], ['premium_round_trip', '프리미엄 왕복 총액'], ['vip_one_way', 'VIP 편도'], ['vip_round_trip', 'VIP 왕복 총액']], svn = Object.fromEntries(SV);
   function fares(main) {
-    const z = () => h('select', { onchange: show }, h('option', { value: '' }, '지역 선택'), meta.zones.map(x => h('option', { value: x.key }, `${x.ko} (${x.en})`))), a = z(), b = z(), box = h('div'); let all = [];
-    main.append(h('p', {}, '두 지역을 고르면 요금을 보고 바꿀 수 있습니다. 비워 두면 손님에게 "요금 확인 후 안내"로 표시됩니다.'), h('div', { class: 'row' }, fld('지역 1', a), fld('지역 2', b)), box);
-    api('GET', '/api/admin/fares').then(r => { all = r.fares; show(); }).catch(e => box.replaceChildren(bad(e)));
+    const z = first => h('select', { onchange: () => { note.replaceChildren(); show(); } }, h('option', { value: '' }, first), meta.zones.map(x => h('option', { value: x.key }, `${x.ko} (${x.en})`)));
+    const a = z('지역 선택'), b = z('전체 보기'), box = h('div'), todo = h('div'), note = h('div', { role: 'status' }), jump = h('button', { class: 'gold', hidden: true, onclick: () => todo.scrollIntoView() }); let all = [], review = [];
+    a.value = 'airport';
+    main.append(h('p', {}, '지역을 고르면 그 지역의 모든 요금이 나옵니다. 바꾼 요금은 새 예약부터 바로 적용되고, 이미 받은 예약의 요금은 그대로입니다.'), h('div', { class: 'row' }, fld('지역 1', a), fld('지역 2', b)), jump, note, box, todo);
+    const reload = async () => { const r = await api('GET', '/api/admin/fares'); all = r.fares; review = r.review; show(); };
+    const get = (x, y, s) => { const [p, q] = [x, y].sort(); return all.find(f => f.a === p && f.b === q && f.service === s); };
+    const put = async (x, y, list) => {
+      try {
+        for (const [s, v] of list) await api('PUT', '/api/admin/fares', { a: x, b: y, service: s, price: v });
+        await reload(); note.replaceChildren(h('div', { class: 'msg good' }, `${zn(x)} ↔ ${zn(y)} 저장했습니다. `, list.map(([s, v]) => `${svn[s]} ${v === null ? '요금 없음' : '$' + v}`).join(', ')));
+      } catch (e) { await reload().catch(() => { }); note.replaceChildren(bad(e)); }
+      note.scrollIntoView({ block: 'center' });
+    };
+    const pick = (x, y) => { a.value = x; b.value = y; note.replaceChildren(); show(); box.scrollIntoView({ block: 'start' }); };
+    reload().catch(e => note.replaceChildren(bad(e)));
     function show() {
-      if (!a.value || !b.value) return box.replaceChildren(h('p', { class: 'mute' }, `등록된 요금 ${all.length}개`));
-      const [x, y] = [a.value, b.value].sort(), info = h('div', { role: 'status' });
-      box.replaceChildren(h('div', { class: 'panel' }, [['economy', '이코노미'], ['premium', '프리미엄'], ['vip', 'VIP']].map(([k, l]) => h('div', { class: 'row' }, [['one_way', '편도'], ['round_trip', '왕복 총액']].map(([w, wl]) => {
-        const sv = `${k}_${w}`, cur = all.find(f => f.a === x && f.b === y && f.service === sv), i = h('input', { type: 'number', inputmode: 'decimal', min: 1, step: '0.01', value: cur ? cur.cents / 100 : '', placeholder: '요금 없음' });
-        i.addEventListener('change', async () => { try { await api('PUT', '/api/admin/fares', { a: x, b: y, service: sv, price: i.value === '' ? null : Number(i.value) }); all = (await api('GET', '/api/admin/fares')).fares; info.replaceChildren(h('div', { class: 'msg good' }, `${l} ${wl} 저장됨: ${i.value === '' ? '요금 없음' : '$' + i.value}`)); } catch (e) { info.replaceChildren(bad(e)); } });
-        return fld(`${l} ${wl} ($)`, i);
-      }))), info));
+      const left = review.filter(([x, y, s]) => !get(x, y, s));
+      jump.hidden = !left.length; jump.textContent = `정해야 할 요금 ${left.length}건 보기`;
+      todo.replaceChildren(...(left.length ? [h('h2', {}, `정해야 할 요금 ${left.length}건`), h('p', { class: 'mute' }, '예전 요금표에서 금액이 서로 맞지 않던 구간입니다. 맞는 금액을 누르면 저장됩니다.'), h('div', { class: 'grid' }, left.map(([x, y, s, c]) => h('div', { class: 'panel' }, h('strong', {}, `${zn(x)} ↔ ${zn(y)}`), h('div', { class: 'mute small' }, svn[s]), h('div', { class: 'acts' }, c.map(v => h('button', { onclick: () => { if (confirm(`${zn(x)} ↔ ${zn(y)} ${svn[s]} 요금을 $${v}로 저장할까요?`)) put(x, y, [[s, v]]); } }, '$' + v)), h('button', { onclick: () => pick(x, y) }, '다른 금액')))))] : []));
+      if (!a.value) return box.replaceChildren(h('p', { class: 'mute' }, `등록된 요금 ${all.length}개`));
+      if (!b.value) {
+        const pairs = {}; for (const f of all) if (f.a === a.value || f.b === a.value) (pairs[f.a === a.value ? f.b : f.a] ||= []).push(f);
+        const keys = meta.zones.map(x => x.key).filter(k => pairs[k]);
+        return box.replaceChildren(...(keys.length ? keys.map(k => h('button', { class: 'fline', onclick: () => pick(a.value, k) }, h('span', {}, `${zn(a.value)} ↔ ${zn(k)}`, h('small', {}, SV.filter(([s]) => pairs[k].some(f => f.service === s)).map(([s, l]) => `${l} ${money(pairs[k].find(f => f.service === s).cents)}`).join(' · '))), h('span', { class: 'gold' }, '수정'))) : [h('p', { class: 'mute' }, '등록된 요금이 없습니다. 지역 2를 골라 추가하세요.')]));
+      }
+      const x = a.value, y = b.value, inp = SV.map(([s, l]) => { const c = get(x, y, s); return [s, l, c ? c.cents / 100 : null, h('input', { type: 'number', inputmode: 'decimal', min: 1, step: '0.01', value: c ? c.cents / 100 : '', placeholder: '요금 없음' })]; });
+      box.replaceChildren(h('form', { class: 'panel', onsubmit: e => {
+        e.preventDefault(); const ch = inp.map(([s, l, o, i]) => [s, i.value === '' ? null : Number(i.value), o, l]).filter(c => c[1] !== c[2]);
+        if (!ch.length) return note.replaceChildren(h('div', { class: 'note' }, '바뀐 요금이 없습니다.'));
+        const w = v => v === null ? '없음' : '$' + v;
+        if (confirm(`${zn(x)} ↔ ${zn(y)}\n${ch.map(c => `${c[3]}: ${w(c[2])} → ${w(c[1])}`).join('\n')}\n\n저장할까요?`)) put(x, y, ch.map(c => [c[0], c[1]]));
+      } }, h('h3', {}, `${zn(x)} ↔ ${zn(y)}`), h('div', { class: 'row' }, inp.map(([, l, , i]) => fld(`${l} ($)`, i))), h('p', { class: 'mute small' }, '비워 두면 손님에게 "요금 확인 후 안내"로 표시됩니다.'), h('button', { class: 'primary big' }, '요금 저장')), h('button', { onclick: () => { b.value = ''; note.replaceChildren(); show(); } }, '목록으로'));
     }
   }
   function set(main) {
-    const s = meta.settings, lh = h('input', { type: 'number', min: 0, max: 72, value: s.lead_hours }), bf = h('input', { type: 'time', value: s.block_from }), bt = h('input', { type: 'time', value: s.block_to }), m = h('div'), c = h('input', { type: 'password', autocomplete: 'current-password' }), n = h('input', { type: 'password', autocomplete: 'new-password' }), m2 = h('div'), pm = h('p', { role: 'status' });
+    const s = meta.settings, lh = h('input', { type: 'number', min: 0, max: 72, value: s.lead_hours }), bf = h('input', { type: 'time', value: s.block_from }), bt = h('input', { type: 'time', value: s.block_to }), m = h('div'), c = h('input', { type: 'password', autocomplete: 'current-password' }), n = h('input', { type: 'password', autocomplete: 'new-password' }), m2 = h('div'), fee = k => h('input', { type: 'number', inputmode: 'decimal', min: 0, step: '0.01', value: s[k + '_cents'] / 100 }), fi = fee('infant'), fb = fee('booster'), fl = fee('late'), lm = h('p', { class: 'small', role: 'status' }), pm = h('p', { role: 'status' });
     main.append(h('div', { class: 'wrap' }, h('div', { class: 'panel' }, h('h3', {}, '새 예약 알림'), h('p', { class: 'mute' }, '이 휴대폰으로 새 예약과 드라이버 응답 알림을 받습니다.'), h('button', { onclick: async () => { try { pm.textContent = { on: '알림이 켜졌습니다.', denied: '알림이 차단되어 있습니다. 휴대폰 설정에서 허용해 주세요.', unsupported: '먼저 앱을 설치해야 합니다. iPhone: 공유 → 홈 화면에 추가 → 홈 화면에서 열기.' }[await enablePush('admin')]; } catch (e) { pm.textContent = err(e); } } }, '알림 켜기'), pm),
-      h('form', { class: 'panel', onsubmit: async e => { e.preventDefault(); try { await api('PUT', '/api/admin/settings', { lead_hours: Number(lh.value), block_from: bf.value, block_to: bt.value }); meta = await api('GET', '/api/meta'); m.replaceChildren(h('div', { class: 'msg good', role: 'status' }, '저장했습니다.')); } catch (x) { m.replaceChildren(bad(x)); } } }, h('h3', {}, '손님 온라인 예약'), fld('픽업 몇 시간 전에 마감', lh), h('p', { class: 'mute' }, '새벽처럼 온라인 예약을 받지 않는 시간대입니다.'), h('div', { class: 'row' }, fld('마감 시작', bf), fld('마감 끝', bt)), m, h('button', { class: 'primary big' }, '저장')),
+      h('div', { class: 'panel' }, h('h3', {}, '앱 주소'), h('p', { class: 'mute' }, '필요할 때 복사해서 보내세요.'), [['손님 예약', '/'], ['드라이버 앱', '/driver'], ['관리자 앱', '/admin']].map(([l, u]) => h('div', { class: 'note' }, h('strong', {}, l), h('div', { class: 'small url' }, location.origin + u), h('div', { class: 'acts' }, h('a', { class: 'btn', href: u }, '열기'), h('button', { onclick: async () => { try { await navigator.clipboard.writeText(location.origin + u); lm.textContent = `${l} 주소를 복사했습니다.`; } catch { lm.textContent = '주소를 길게 눌러 복사해 주세요.'; } } }, '주소 복사')))), lm),
+      h('form', { class: 'panel', onsubmit: async e => { e.preventDefault(); try { await api('PUT', '/api/admin/settings', { lead_hours: Number(lh.value), block_from: bf.value, block_to: bt.value, infant: Number(fi.value), booster: Number(fb.value), late: Number(fl.value) }); meta = await api('GET', '/api/meta'); m.replaceChildren(h('div', { class: 'msg good', role: 'status' }, '저장했습니다.')); } catch (x) { m.replaceChildren(bad(x)); } } }, h('h3', {}, '온라인 예약과 추가 요금'), fld('픽업 몇 시간 전에 마감', lh), h('p', { class: 'mute' }, '새벽처럼 온라인 예약을 받지 않는 시간대입니다.'), h('div', { class: 'row' }, fld('마감 시작', bf), fld('마감 끝', bt)), h('h3', { class: 'gap' }, '추가 요금'), h('div', { class: 'row' }, fld('유아 카시트 1개 ($)', fi), fld('부스터 1개 ($)', fb)), fld('심야 11시~새벽 4시 ($)', fl), m, h('button', { class: 'primary big' }, '저장')),
       h('form', { class: 'panel', onsubmit: async e => { e.preventDefault(); try { await api('POST', '/api/admin/password', { current: c.value, password: n.value }); c.value = n.value = ''; m2.replaceChildren(h('div', { class: 'msg good', role: 'status' }, '비밀번호를 바꿨습니다. 다른 기기의 관리자 로그인은 끊겼습니다.')); } catch (x) { m2.replaceChildren(bad(x)); } } }, h('h3', {}, '관리자 비밀번호 변경'), fld('현재 비밀번호', c), fld('새 비밀번호 (10자 이상)', n), m2, h('button', { class: 'big' }, '변경'))));
   }
   function beep() { try { const c = new AudioContext(), o = c.createOscillator(), g = c.createGain(); o.connect(g).connect(c.destination); g.gain.value = .15; o.frequency.value = 880; o.start(); o.stop(c.currentTime + .35); } catch { } }

@@ -7,7 +7,7 @@
     return h('header', { class: 'top' }, h('div', { class: 'wrap' }, h('div', { class: 'brand' }, 'Kingdom Transfer Honolulu'),
       h('select', { class: 'langs', 'aria-label': 'Language', onchange: e => { lang = e.target.value; store.set('kt_lang', lang); draw(); } }, [['en', 'English'], ['ko', '한국어'], ['ja', '日本語'], ['zh', '中文'], ['es', 'Español']].map(([v, l]) => h('option', { value: v, selected: v === lang }, l)))));
   }
-  const contact = () => { const t = T[lang]; return h('footer', {}, h('p', {}, t.change, ': ', h('a', { href: 'tel:' + OFFICE_TEL }, OFFICE)), h('p', {}, 'PUC License #1247-C'), h('p', {}, h('a', { href: '/driver' }, 'Driver'))); };
+  const contact = () => { const t = T[lang]; return h('footer', {}, h('p', {}, t.change, ': ', h('a', { href: 'tel:' + OFFICE_TEL }, OFFICE)), h('p', {}, 'PUC License #1247-C'), appLinks('/')); };
   function draw() {
     const t = T[lang]; document.documentElement.lang = lang;
     const body = h('main', { class: 'wrap' });
